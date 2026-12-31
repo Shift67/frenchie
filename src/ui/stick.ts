@@ -11,9 +11,9 @@ export class Stick {
   constructor(private orbit: OrbitCam, private ready: () => boolean, private start: () => Dog[]) {
     this.base.id = 'stick'; this.base.hidden = true; this.base.append(this.knob); document.body.append(this.base);
   }
-  /** 左下角才算 */
+  /** 左下角才算。橫放的手機很矮，左邊上面一點也算 */
   grab(x: number, y: number) {
-    if (x > innerWidth * 0.5 || y < innerHeight * 0.5 || !this.ready()) return false;
+    if (x > innerWidth * 0.5 || y < innerHeight * (innerHeight < 481 ? 0.3 : 0.5) || !this.ready()) return false;
     this.at = { x: Math.max(x, 70), y: Math.min(y, innerHeight - 70) }; this.d = { x: 0, y: 0 }; this.who = this.start(); this.orbit.tight = true;
     this.base.style.left = `${this.at.x}px`; this.base.style.top = `${this.at.y}px`; this.base.hidden = false; this.drag(x, y); this.onUse?.(); this.onUse = null;
     return true;

@@ -109,6 +109,25 @@ async function start() {
     for (const k of Object.keys(TRAYS) as Tray[]) { $(k).hidden = k !== open; $(TRAYS[k]).setAttribute('aria-expanded', String(k === open)); }
   };
   for (const k of Object.keys(TRAYS) as Tray[]) { $(TRAYS[k]).onclick = () => tray($(k).hidden ? k : null); $(k).addEventListener('wheel', (v) => { if (!v.deltaX && $(k).scrollWidth > $(k).clientWidth) $(k).scrollLeft += v.deltaY; }, { passive: true }); }
+  // 手機畫面小：一開始先收起來，碰到院子也自動收，才看得到狗
+  const small = matchMedia('(max-width: 480px), (max-height: 480px)');
+  if (small.matches) tray(null);
+  canvas.addEventListener('pointerdown', () => { if (small.matches && !play.on) tray(null); });
+  // 隱藏：只留一顆「顯示」，摸、搖桿、丟球、轉鏡頭都照樣能用
+  const hide = $('b-hide');
+  hide.onclick = () => { const on = document.body.classList.toggle('bare'); hide.textContent = on ? '顯示' : '隱藏'; hide.setAttribute('aria-pressed', String(on)); };
+  // 全螢幕：手機順便轉成橫的。iPhone 的 Safari 沒有開放，就不放這顆按鈕
+  const full = $('s-full'); full.hidden = !document.fullscreenEnabled;
+  full.onclick = async () => {
+    box.close();
+    try {
+      if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (small.matches) await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => { /* 不能鎖方向就自己轉 */ });
+    } catch { toast('這台裝置不能全螢幕。'); }
+  };
+  document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? '離開全螢幕' : small.matches ? '全螢幕橫放' : '全螢幕'; });
+  if (small.matches) full.textContent = '全螢幕橫放';
   // 搖桿一出現，狗就放下手邊的事跟著走
   const stick = new Stick(orbit, () => ball.hold !== 'hand', () => { const p = picked(); if (play.on) play.toggle(); play.command('up', p); for (const d of p) meals.release(d); return p; });
   const input = new Input(canvas, () => dogs, orbit, play, stick), outing = new Outing(scene, renderer, light, orbit, yard, input);

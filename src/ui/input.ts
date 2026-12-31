@@ -23,6 +23,8 @@ export class Input {
     el.addEventListener('pointerleave', () => { this.hover = null; });
     el.addEventListener('wheel', (e) => { e.preventDefault(); orbit.scale(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022)); }, { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    // 手指的事全部自己處理。不擋的話，甩一下畫面後馬上按按鈕，第一下會被瀏覽器當成停住滑動吃掉
+    el.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     document.addEventListener('gesturestart', (e) => e.preventDefault()); // iPad 不要整頁縮放
   }
   get state() { return this.mode; }

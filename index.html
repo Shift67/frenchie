@@ -20,7 +20,7 @@
 <p id="wait">正在種草</p>
 <div id="who" role="group" aria-label="叫誰做" hidden></div>
 <div id="hint" hidden>摸摸牠的頭</div>
-<button id="b-settings" class="btn" type="button">設定</button>
+<div id="corner"><button id="b-hide" class="btn" type="button" aria-pressed="false">隱藏</button><button id="b-settings" class="btn" type="button">設定</button></div>
 <div id="toast" role="status" hidden></div>
 <div id="bar">
   <div id="float"><button id="b-eat-all" class="btn" type="button" hidden>吃光食物</button><button id="b-eat-poop" type="button" hidden><span>吃屎</span></button></div>
@@ -82,6 +82,7 @@
   <h2>設定</h2>
   <label class="slide"><span>頭的大小</span><input id="s-size" type="range" step="0.05"><output id="s-size-out"></output></label>
   <label class="switch"><span>第二隻狗<small>母狗，會跟牠一起玩</small></span><input id="s-second" type="checkbox" role="switch"></label>
+  <button id="s-full" class="btn wide" type="button" hidden>全螢幕</button>
   <button id="s-sounds" class="btn wide" type="button">聲音</button>
   <button id="s-adjust" class="btn wide" type="button">重新對位剛裝的頭</button>
   <button id="s-close" class="btn wide" type="button">關閉</button>
