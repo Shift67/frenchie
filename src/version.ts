@@ -4,6 +4,11 @@ export interface Release { v: string; date: string; items: string[] }
 
 export const RELEASES: Release[] = [
   {
+    v: '1.6',
+    date: '2026-12-31',
+    items: ['分享連結時會出現封面圖和簡介'],
+  },
+  {
     v: '1.5',
     date: '2026-12-31',
     items: [
