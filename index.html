@@ -11,14 +11,16 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 3q7 2 8 9h6q1-7 8-9 3 9-1 14v5q-1 7-10 7T6 22v-5Q2 12 5 3z' fill='%23c08a55'/%3E%3Ccircle cx='11' cy='18' r='2'/%3E%3Ccircle cx='21' cy='18' r='2'/%3E%3Cellipse cx='16' cy='22' rx='3' ry='2'/%3E%3C/svg%3E">
 </head>
 <body>
-<canvas id="stage" aria-label="院子裡的法鬥。從牠身上滑是摸，從旁邊滑是轉鏡頭"></canvas>
+<canvas id="stage" aria-label="院子裡的法鬥。從牠身上滑是摸，從旁邊滑是轉鏡頭，丟球時抓住下面的球往上滑"></canvas>
 <p id="wait">正在種草</p>
 <div id="hint" hidden>摸摸牠的頭</div>
+<button id="b-settings" class="btn" type="button">設定</button>
 <div id="toast" role="status" hidden></div>
 <div id="bar">
   <div class="main">
-    <button id="b-photo" class="btn red" type="button">換照片</button>
-    <button id="b-settings" class="btn" type="button">設定</button>
+    <button id="b-sit" class="btn" type="button">坐下</button>
+    <button id="b-ball" class="btn red" type="button">丟球</button>
+    <button id="b-photo" class="btn" type="button">換照片</button>
   </div>
   <div id="foot"><span>by 大鼻子哥布林</span><button id="b-version" type="button"></button></div>
 </div>

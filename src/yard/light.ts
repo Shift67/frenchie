@@ -10,7 +10,7 @@ chunk.lights_fragment_begin = chunk.lights_fragment_begin.replace(SUN, `#if UNRO
 		#endif
 		${SUN}`);
 
-const DIR = new THREE.Vector3(12, 17, 11);
+export const SUN_DIR = new THREE.Vector3(12, 17, 11);
 
 export class YardLight {
   private sun = new THREE.DirectionalLight('#ffeccb', 3.4);
@@ -19,7 +19,7 @@ export class YardLight {
   constructor(private scene: THREE.Scene, private still: THREE.Object3D) {
     scene.add(new THREE.HemisphereLight('#dcefff', '#8a9a5c', 1.7));
     const { sun, spot } = this;
-    sun.position.copy(DIR); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    sun.position.copy(SUN_DIR); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, far: 60 });
     sun.shadow.normalBias = 0.03; sun.shadow.bias = -0.0005;
     spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024);
@@ -39,6 +39,6 @@ export class YardLight {
   follow(p: THREE.Vector3) {
     if (!this.baked) return;
     this.spot.target.position.copy(p);
-    this.spot.position.copy(p).addScaledVector(DIR, 0.6);
+    this.spot.position.copy(p).addScaledVector(SUN_DIR, 0.6);
   }
 }

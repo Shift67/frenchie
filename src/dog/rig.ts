@@ -17,7 +17,7 @@ export type Channel = keyof Pose;
 export const CHANNELS = Object.keys(POSE0) as Channel[];
 
 const v = () => new THREE.Vector3(), q = () => new THREE.Quaternion();
-const eu = new THREE.Euler(), n = v(), pole = v(), knee = v(), hip = v(), dir = v(), qa = q(), qb = q(), tmp = v();
+const XAXIS = new THREE.Vector3(1, 0, 0), eu = new THREE.Euler(), n = v(), pole = v(), knee = v(), hip = v(), dir = v(), qa = q(), qb = q(), tmp = v();
 
 interface LegRest { up: BoneName; lo: BoneName; ft: BoneName; parent: BoneName; a: number; b: number; u: THREE.Vector3; l: THREE.Vector3; pole: THREE.Vector3; foot: THREE.Vector3 }
 
@@ -25,6 +25,8 @@ export class Rig {
   bones; skeleton;
   /** 每隻腳踝相對站姿的位移（之後走路、坐下會用到） */
   feet = Object.fromEntries(LEGS.map((k) => [k, v()])) as Record<Leg, THREE.Vector3>;
+  /** 腳掌往下勾（正）或翹起來（負） */
+  footPitch = { fl: 0, fr: 0, hl: 0, hr: 0 } as Record<Leg, number>;
   earRest = { L: 0.3, R: -0.3 };
   private legs = {} as Record<Leg, LegRest>;
   private pos = { pelvis: v(), spine1: v(), spine2: v() } as Record<string, THREE.Vector3>;
@@ -79,6 +81,7 @@ export class Rig {
     b[L.up].quaternion.copy(pr).invert().multiply(qa);
     qb.setFromUnitVectors(L.l, dir.copy(n).multiplyScalar(d).sub(knee).normalize());
     b[L.lo].quaternion.copy(qa).invert().multiply(qb);
-    b[L.ft].quaternion.copy(qb).invert(); // 腳掌一直平平踩著
+    b[L.ft].quaternion.copy(qb).invert(); // 腳掌平平踩著
+    if (this.footPitch[k]) b[L.ft].quaternion.multiply(qa.setFromAxisAngle(XAXIS, this.footPitch[k]));
   }
 }

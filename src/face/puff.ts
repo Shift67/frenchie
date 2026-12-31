@@ -15,6 +15,8 @@ export class Puff {
   mesh: THREE.Mesh;
   /** 給摸頭判斷用：頭頂、下巴、嘴巴的高度，還有半個頭寬 */
   frame: { top: number; chin: number; mouth: number; half: number };
+  /** 嘴巴在頭座標的位置 */
+  lips: { x: number; y: number };
   ears!: Record<'L' | 'R', { at: THREE.Vector3; tilt: number }> & { size: number };
 
   constructor(face: FaceData, press: { value: THREE.Vector4 }) {
@@ -28,6 +30,7 @@ export class Puff {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     this.frame = { top: toY(bounds.top), chin: Math.max(0, toY(bounds.bottom)), mouth: toY(face.mouth), half: ((bounds.right - bounds.left) / 2) * UNIT };
+    this.lips = { x: toX(face.nose[0]), y: toY(face.mouth) };
     this.placeEars(shape, bounds);
   }
 

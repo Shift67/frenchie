@@ -26,14 +26,13 @@ async function start() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   } catch (e) { console.warn(e); fail('這個瀏覽器不能顯示 3D 畫面。更新瀏覽器，或換一台裝置再試。'); return; }
 
-  const [{ YardLight }, { Yard }, { Dog }, { createBall }, { OrbitCam }, { Input }, { PhotoFlow }, { sampleFace }, store] = await Promise.all([
-    import('./yard/light'), import('./yard'), import('./dog'), import('./ball/ball'), import('./camera'), import('./ui/input'), import('./ui/photo'), import('./face/sample'), import('./face/store'),
+  const [{ YardLight }, { Yard }, { Dog }, { Ball }, { OrbitCam }, { Input }, { Play }, { PhotoFlow }, { sampleFace }, store] = await Promise.all([
+    import('./yard/light'), import('./yard'), import('./dog'), import('./ball/ball'), import('./camera'), import('./ui/input'), import('./ball/play'), import('./ui/photo'), import('./face/sample'), import('./face/store'),
   ]);
 
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  const scene = new THREE.Scene(), yard = new Yard(scene), ball = createBall(), dog = new Dog(scene), light = new YardLight(scene, yard.root), orbit = new OrbitCam(yard.houseBox);
-  yard.root.add(ball);
+  const scene = new THREE.Scene(), yard = new Yard(scene), ball = new Ball(scene), dog = new Dog(scene, ball), light = new YardLight(scene, yard.root), orbit = new OrbitCam(yard.houseBox);
   const settings = store.loadSettings();
   dog.setHeadSize(settings.headSize);
   const saved = await store.loadFace();
@@ -49,8 +48,19 @@ async function start() {
   const quality = () => { yard.setGrass(CONFIG.quality.levels[level][1]); fit(); };
   new ResizeObserver(fit).observe(canvas);
 
-  const input = new Input(canvas, dog, orbit);
-  input.onFirstPet = () => { $('hint').hidden = true; };
+  // 坐下和丟球
+  const play = new Play(canvas, dog, ball, orbit), hint = $('hint'), sit = $('b-sit'), toss = $('b-ball');
+  let thrown = false;
+  play.onChange = () => {
+    sit.textContent = dog.cmd.sit ? '起來' : '坐下';
+    toss.textContent = play.on ? '收球' : '丟球'; toss.classList.toggle('red', !play.on);
+    if (play.on && !thrown) { hint.textContent = '抓住球，往上滑出去'; hint.hidden = ball.hold !== 'hand'; } else if (hint.dataset.done || thrown) hint.hidden = true; else hint.textContent = '摸摸牠的頭';
+  };
+  play.onThrow = () => { thrown = true; hint.dataset.done = '1'; hint.hidden = true; };
+  sit.onclick = () => play.toggleSit();
+  toss.onclick = () => play.toggle();
+  const input = new Input(canvas, dog, orbit, play);
+  input.onFirstPet = () => { hint.dataset.done = '1'; if (!play.on) hint.hidden = true; };
 
   // 換照片和設定
   let hasPhoto = !!saved;
@@ -78,13 +88,16 @@ async function start() {
   // 主迴圈
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let raf = 0, last = 0, time = 0, acc = 0, frames = 0, warm = 0, fps = 0;
+  const eye = new THREE.Vector3();
   const step = (dt: number) => {
     time += dt;
     yard.update(time, reduce.matches);
-    orbit.update(dt, dog.root.position);
+    orbit.update(dt, dog.cmd.base ?? dog.root.position, play.watch());
     dog.update(dt, time, orbit.cam.position);
+    play.update(dt);
+    ball.update(dt);
     light.follow(dog.root.position);
-    yard.hideBlockers(orbit.cam.position, orbit.target);
+    yard.hideBlockers(orbit.cam.position, eye.set(dog.root.position.x, 0.95, dog.root.position.z));
     renderer.render(scene, orbit.cam);
   };
   const tick = (now: number) => {
@@ -101,7 +114,7 @@ async function start() {
     }
   };
   const run = () => { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(tick); } };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; dog.petEnd(); } else run(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; dog.petEnd(); play.release(false); } else run(); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; fail('3D 畫面中斷了，重新整理就會回來。'); $('wait').hidden = false; });
 
   quality();
@@ -112,6 +125,6 @@ async function start() {
   run();
 
   // 網址加 #test 才有，自動測試用
-  if (location.hash === '#test') Object.assign(window, { game: { dog, orbit, input, yard, renderer, step, stop: () => { cancelAnimationFrame(raf); raf = -1; }, info: () => ({ fps, level, tris: dog.triangles(), calls: renderer.info.render.calls, all: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }) } });
+  if (location.hash === '#test') Object.assign(window, { game: { dog, ball, play, orbit, input, yard, renderer, step, stop: () => { cancelAnimationFrame(raf); raf = -1; }, info: () => ({ fps, level, tris: dog.triangles(), calls: renderer.info.render.calls, all: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }) } });
 }
 start().catch((e) => { console.error(e); fail('院子打不開，重新整理再試一次。'); });

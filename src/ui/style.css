@@ -15,10 +15,12 @@ p { margin: 0; }
 #hint, #toast { position: fixed; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 8px; background: #fff; pointer-events: none; }
 #hint { top: calc(14px + env(safe-area-inset-top)); font-size: 15px; }
 #toast { top: calc(14px + env(safe-area-inset-top)); z-index: 2; border: 2px solid var(--ink); }
+#b-settings { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); padding: 0 14px; }
+#hint { max-width: calc(100vw - 180px); }
 #bar { position: fixed; inset: auto 0 0; padding: 0 max(16px, env(safe-area-inset-right)) var(--b) max(16px, env(safe-area-inset-left)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 #bar button { pointer-events: auto; }
 .main { display: flex; gap: 10px; width: min(100%, 360px); }
-.main .btn { flex: 1; min-height: 52px; font-size: 17px; }
+.main .btn { flex: 1; padding: 0 6px; min-height: 52px; font-size: 17px; }
 .btn { min-height: 48px; padding: 0 18px; border: 2px solid var(--line); border-radius: 10px; background: #fff; font-weight: 700; white-space: nowrap; }
 .btn:active { background: #ececea; }
 .btn.red { background: var(--red); border-color: var(--red); color: #fff; }
@@ -51,7 +53,7 @@ section { display: flex; flex-direction: column; gap: 12px; }
 /* 橫放的手機很矮：按鈕和小字排成一排，對位畫面左右分 */
 @media (max-height: 480px) and (orientation: landscape) {
   #bar { flex-direction: row; justify-content: center; }
-  .main { width: 280px; }
+  .main { width: 330px; }
   dialog#photo { width: min(640px, calc(100vw - 24px)); padding: 12px; }
   #step-fit { display: grid; grid-template-columns: auto 1fr; column-gap: 16px; align-content: center; }
   #step-fit .row { align-self: end; }

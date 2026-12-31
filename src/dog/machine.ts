@@ -1,6 +1,10 @@
 // 狗的狀態機：同一時間只做一件事。之後加坐下、跑步，就是多寫一個 State。
 // 狀態只說「我想要什麼姿勢」，實際數字由彈簧追過去，所以換狀態不會跳。
+import type * as THREE from 'three';
+import type { Ball } from '../ball/ball';
+import type { Pt } from '../yard/nav';
 import type { Channel, Pose } from './rig';
+import type { Walker } from './walk';
 
 /** 狀態每格可以看到的外面情況 */
 export interface World {
@@ -9,6 +13,27 @@ export interface World {
   /** 鏡頭在狗的左右哪邊（弧度，正是狗的左邊）、高低 */
   camYaw: number; camPitch: number;
   touch: Touch;
+  /** 走路。會移動的狀態每格呼叫 goTo 或 face，沒叫就會停下來 */
+  walk: Walker;
+  ball: Ball;
+  /** 玩家的命令 */
+  cmd: Command;
+  /** 坐到什麼程度，0 站著、1 坐好 */
+  sit: number;
+  /** 鏡頭在世界的哪個方向 */
+  toCam: number;
+  /** 低頭時嘴巴離身體中心多遠 */
+  reach: number;
+  /** 嘴巴前面放球的位置 */
+  mouth: THREE.Vector3;
+}
+export interface Command {
+  /** 要坐著 */
+  sit: boolean;
+  /** 球在外面，要去撿回來 */
+  fetch: boolean;
+  /** 你面前的位置。丟球模式才有，狗會待在這裡 */
+  base: Pt | null;
 }
 export type Zone = 'head' | 'chin' | 'back';
 export interface Touch {
@@ -23,13 +48,15 @@ export interface Touch {
   speed: number;
 }
 /** 搖屁股和抖動是疊在姿勢上面的，狀態只給強度 */
-export interface Extra { wag: number; look: number; breath: number }
+export interface Extra { wag: number; look: number; breath: number; /** 改成看球 */ ball: boolean }
 
 export interface State {
   name: string;
   enter?(): void;
   /** 改 pose、extra，回傳下一個狀態的名字就換過去 */
   update(w: World, pose: Pose, extra: Extra, t: number): string | void;
+  /** 這個狀態可以坐著做 */
+  sit?: boolean;
   /** 某些部位要追得比較快 */
   speed?: Partial<Record<Channel, number>>;
 }
