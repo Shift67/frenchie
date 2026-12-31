@@ -2,7 +2,9 @@
 // 狀態只說「我想要什麼姿勢」，實際數字由彈簧追過去，所以換狀態不會跳。
 import type * as THREE from 'three';
 import type { Ball } from '../ball/ball';
+import type { Food } from '../food';
 import type { Pt } from '../yard/nav';
+import type { Dog } from './index';
 import type { Channel, Pose } from './rig';
 import type { Walker } from './walk';
 
@@ -22,6 +24,9 @@ export interface World {
   sit: number;
   /** 鏡頭在世界的哪個方向 */
   toCam: number;
+  female: boolean;
+  /** 另一隻狗 */
+  pal: Dog | null;
   /** 低頭時嘴巴離身體中心多遠 */
   reach: number;
   /** 嘴巴前面放球的位置 */
@@ -30,8 +35,12 @@ export interface World {
 export interface Command {
   /** 要坐著 */
   sit: boolean;
-  /** 自己趴下休息 */
-  lie: boolean;
+  /** 趴著。stay 是玩家叫的，不會自己爬起來 */
+  lie: boolean; stay: boolean;
+  /** 按鈕叫的動作，開始做就會清掉 */
+  act: string | null;
+  /** 分到的食物 */
+  food: Food | null;
   /** 球在外面，要去撿回來 */
   fetch: boolean;
   /** 你面前的位置。丟球模式才有，狗會待在這裡 */
@@ -50,7 +59,8 @@ export interface Touch {
   speed: number;
 }
 /** 搖屁股和抖動是疊在姿勢上面的，狀態只給強度 */
-export interface Extra { wag: number; look: number; breath: number; /** 改成看球 */ ball: boolean }
+export interface Extra { wag: number; look: number; breath: number; /** 改成看球 */ ball: boolean;
+  /** 這一格要發出的聲音、要噴的東西 */ say?: string; fx?: 'pee' | 'crumb' }
 
 export interface State {
   name: string;

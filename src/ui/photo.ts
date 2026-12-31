@@ -15,9 +15,9 @@ export class PhotoFlow {
   private cut: Cutout | null = null; private manual = false;
   private place: Place = { x: 0, y: 0, scale: 1, rot: 0 }; private base = 1;
   private cv = $<HTMLCanvasElement>('fit-canvas'); private fingers = new Map<number, { x: number; y: number }>();
-  private job = 0;
+  private job = 0; private again = false;
 
-  constructor(private done: (f: FaceData) => void) {
+  constructor(private done: (f: FaceData, again: boolean) => void) {
     this.cv.width = FRAME.w; this.cv.height = FRAME.h;
     this.file.onchange = () => { const f = this.file.files?.[0]; this.file.value = ''; if (f) void this.start(f); };
     $('photo-cancel').onclick = $('pick-cancel').onclick = $('oops-cancel').onclick = $('busy-cancel').onclick = () => this.box.close();
@@ -33,7 +33,7 @@ export class PhotoFlow {
   pick() { this.file.click(); }
   /** 這次打開網頁之後換過照片，就可以再調一次 */
   get canAdjust() { return !!this.photo && (!!this.cut || this.manual); }
-  adjust() { this.show('fit'); this.sync(); this.draw(); }
+  adjust() { this.again = true; this.show('fit'); this.sync(); this.draw(); }
   forget() { this.photo = this.cut = null; this.manual = false; }
 
   private show(s: Step) {
@@ -50,7 +50,7 @@ export class PhotoFlow {
 
   private async start(f: File) {
     const job = ++this.job;
-    this.photo = this.cut = null; this.manual = false;
+    this.photo = this.cut = null; this.manual = this.again = false;
     this.busy('正在打開照片');
     const url = URL.createObjectURL(f);
     try {
@@ -173,6 +173,6 @@ export class PhotoFlow {
     const map = ([x, y]: [number, number]): [number, number] => { const X = (x - ax) * p.scale, Y = (y - ay) * p.scale, c = Math.cos(p.rot), s = Math.sin(p.rot); return [p.x + X * c - Y * s, p.y + X * s + Y * c]; };
     const nose = this.cut?.nose ? map(this.cut.nose) : FRAME.nose, mouth = this.cut?.mouth ? map([ax, this.cut.mouth])[1] : FRAME.mouth;
     this.box.close();
-    this.done({ image, nose, mouth: clamp(mouth, 400, 680), faceW: clamp((this.cut?.faceW ?? 0) * p.scale || FRAME.faceW, 200, 560), hair: this.cut?.hair ?? null });
+    this.done({ image, nose, mouth: clamp(mouth, 400, 680), faceW: clamp((this.cut?.faceW ?? 0) * p.scale || FRAME.faceW, 200, 560), hair: this.cut?.hair ?? null }, this.again);
   }
 }

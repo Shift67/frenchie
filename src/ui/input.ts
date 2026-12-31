@@ -5,13 +5,15 @@ import type { Dog } from '../dog';
 import type { Play } from '../ball/play';
 
 export class Input {
+  /** 正在摸的那隻 */
+  private dog: Dog | null = null;
   private fingers = new Map<number, { x: number; y: number }>();
   private mode: 'none' | 'pet' | 'ball' | 'turn' | 'pinch' = 'none';
   private lead = -1; private gap = 0;
   private ndc = new THREE.Vector2(); private hover: { x: number; y: number } | null = null;
   onFirstPet: (() => void) | null = null;
 
-  constructor(private el: HTMLCanvasElement, private dog: Dog, private orbit: OrbitCam, private play: Play) {
+  constructor(private el: HTMLCanvasElement, private dogs: () => Dog[], private orbit: OrbitCam, private play: Play) {
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, (e) => this.up(e));
@@ -25,18 +27,20 @@ export class Input {
   private hit(x: number, y: number) {
     const r = this.el.getBoundingClientRect();
     this.ndc.set(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2);
-    return this.dog.map.test(this.ndc, this.orbit.cam);
+    const at = this.orbit.cam.position; let best = null, dog: Dog | null = null;
+    for (const d of this.dogs()) { const h = d.map.test(this.ndc, this.orbit.cam); if (h && (!best || h.world.distanceTo(at) < best.world.distanceTo(at))) { best = h; dog = d; } }
+    return best && dog ? { h: best, dog } : null;
   }
   private down(e: PointerEvent) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     try { this.el.setPointerCapture(e.pointerId); } catch { /* 手指已經離開 */ }
     this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this.fingers.size === 2) { if (this.mode === 'pet') this.dog.petEnd(); if (this.mode === 'ball') this.play.release(false); this.mode = 'pinch'; this.gap = this.spread(); return; }
+    if (this.fingers.size === 2) { if (this.mode === 'pet') this.dog?.petEnd(); if (this.mode === 'ball') this.play.release(false); this.mode = 'pinch'; this.gap = this.spread(); return; }
     if (this.fingers.size > 2) return;
     this.lead = e.pointerId;
     if (this.play.grab(e.clientX, e.clientY, e.timeStamp)) { this.mode = 'ball'; this.cursor(); return; }
     const h = this.hit(e.clientX, e.clientY);
-    if (h) { this.mode = 'pet'; this.dog.petStart(h); this.onFirstPet?.(); this.onFirstPet = null; } else this.mode = 'turn';
+    if (h) { this.mode = 'pet'; this.dog = h.dog; h.dog.petStart(h.h); this.onFirstPet?.(); this.onFirstPet = null; } else this.mode = 'turn';
     this.cursor();
   }
   private move(e: PointerEvent) {
@@ -48,11 +52,11 @@ export class Input {
     if (e.pointerId !== this.lead) return;
     if (this.mode === 'turn') this.orbit.turn(dx, dy);
     else if (this.mode === 'ball') this.play.drag(e.clientX, e.clientY, e.timeStamp);
-    else if (this.mode === 'pet') { const h = this.hit(e.clientX, e.clientY); if (h) this.dog.petMove(h, Math.hypot(dx, dy) / Math.min(this.el.clientWidth, this.el.clientHeight)); }
+    else if (this.mode === 'pet') { const h = this.hit(e.clientX, e.clientY); if (h && h.dog === this.dog) h.dog.petMove(h.h, Math.hypot(dx, dy) / Math.min(this.el.clientWidth, this.el.clientHeight)); }
   }
   private up(e: PointerEvent) {
     if (!this.fingers.delete(e.pointerId)) return;
-    if (this.mode === 'pet') this.dog.petEnd();
+    if (this.mode === 'pet') this.dog?.petEnd();
     if (this.mode === 'ball') this.play.release(e.type === 'pointerup', e.timeStamp);
     // 兩指縮放放開一指後，剩下那指不接著轉或摸，避免畫面突然跳
     this.mode = this.fingers.size === 2 ? 'pinch' : 'none';

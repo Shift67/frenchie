@@ -45,7 +45,9 @@ export const CONFIG = {
     /** 沒事做幾秒後自己找事做（最短、最長）。調高更乖乖站著；調低停不下來 */
     wait: [5, 10] as [number, number],
     /** 閒下來做哪件事的機會，跟其他項比大小。調高更常做；0 就是不做 */
-    wander: 4, sniff: 4, lie: 2, shake: 1.5,
+    wander: 4, sniff: 4, lie: 2, shake: 1.5, pee: 0.7, bark: 0.8, stretch: 1,
+    /** 有第二隻狗時：找牠追著跑、走過去聞牠的機會 */
+    chasePal: 5, greet: 3,
     /** 閒晃走多快（公尺／秒）。調高像在趕路；調低像在散步 */
     stroll: 0.85,
     /** 一次趴幾秒（最短、最長）。調高更懶；調低很快就爬起來 */
@@ -101,11 +103,24 @@ export const CONFIG = {
     fullSwipe: 4.2,
   },
 
+  food: {
+    /** 走去吃東西多快（公尺／秒）。調高更貪吃；調低更優雅 */
+    speed: 2.2,
+  },
+
+  pal: {
+    /** 你追我跑要換手幾次才休息。調高玩更久；調低很快就累 */
+    rounds: 3,
+    /** 追的和跑的速度，跟追球速度的比例。tag 要比 flee 大才追得到，差越多越快被抓到 */
+    tag: 0.86, flee: 0.7,
+  },
+
   sound: {
     /** 全部的音量，0 到 1。調高更大聲；調低更小聲 */
     volume: 0.5,
     /** 各個聲音的大小。調高那個聲音更明顯；調低更小聲 */
     step: 0.35, pant: 0.35, bounce: 0.8, bell: 0.35, shake: 0.8, sniff: 0.6,
+    bark: 1, howl: 0.9, whine: 0.5, growl: 0.6, eat: 0.6, pee: 0.4, snore: 0.4,
   },
 
   camera: {

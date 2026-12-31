@@ -1,4 +1,4 @@
-// 丟球模式：球拿在手上、滑出去、狗撿回來再回到手上。也管坐下的按鈕
+// 丟球模式：球拿在手上、滑出去、狗撿回來再回到手上。也管叫狗做動作的按鈕
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { OrbitCam } from '../camera';
@@ -10,7 +10,7 @@ import type { Ball } from './ball';
 import { BALL_R } from './physics';
 
 /** 球在手上時離鏡頭多遠、畫面上半徑幾像素、離畫面底部幾像素 */
-const DEPTH = 1.4, SIZE = 36, UP = 158;
+const DEPTH = 1.4, SIZE = 36, UP = 206;
 
 export class Play {
   on = false;
@@ -24,39 +24,52 @@ export class Play {
   private spot = new THREE.Vector3(); private shown = '';
   private seen: THREE.Vector3[] = []; private chest = new THREE.Vector3();
 
-  constructor(private el: HTMLElement, private dog: Dog, private ball: Ball, private orbit: OrbitCam) {}
+  constructor(private el: HTMLElement, private dogs: () => Dog[], private ball: Ball, private orbit: OrbitCam) {}
 
-  toggleSit() {
-    const { cmd } = this.dog;
-    cmd.sit = !cmd.sit; cmd.lie = false;
-    // 撿到一半：球留在原地，下次按丟球再去撿
-    if (cmd.sit && cmd.fetch) { cmd.fetch = false; this.left = true; if (this.on) this.end(); }
+  get fetching() { return this.dogs().some((d) => d.cmd.fetch); }
+
+  /** 叫狗做動作。sit、lie 再按一次就起來 */
+  command(id: string, who: Dog[]) {
+    const up = (id === 'sit' && who.every((d) => d.cmd.sit)) || (id === 'lie' && who.every((d) => d.cmd.lie && d.cmd.stay));
+    for (const { cmd } of who) {
+      // 撿到一半：球留在原地，下次按丟球再去撿
+      if (cmd.fetch) { cmd.fetch = false; this.left = true; }
+      cmd.act = null;
+      if (id === 'sit') { cmd.sit = !up; cmd.lie = false; } else if (id === 'lie') { cmd.lie = cmd.stay = !up; cmd.sit = false; } else cmd.act = id;
+    }
+    if (this.left && this.fetching) this.left = false; // 另一隻還在撿
+    if (this.left && this.on) this.end();
   }
   toggle() { if (this.on) this.end(); else this.begin(); }
 
   private begin() {
-    const { walk, cmd } = this.dog;
-    cmd.lie = false;
+    const all = this.dogs(), { walk, cmd } = all[0], { cam } = this.orbit;
     this.on = true; this.orbit.setPlay(true);
     // 你面前的位置：太靠邊就往院子中間挪，後面才有地方可以丟
     if (!cmd.base) cmd.base = nearestFree({ x: clamp(walk.x, -4, 4), z: clamp(walk.z, -0.5, 3) });
-    if (this.left) { this.left = false; cmd.sit = false; cmd.fetch = true; }
-    else if (!cmd.fetch) this.toHand(0.4);
+    const b = cmd.base, a = Math.atan2(cam.position.x - b.x, cam.position.z - b.z);
+    all.forEach((d, i) => { if (i) d.cmd.base = nearestFree({ x: b.x + Math.cos(a) * 1.25 * i, z: b.z - Math.sin(a) * 1.25 * i }); });
+    const again = this.left; this.left = false;
+    for (const d of all) { d.cmd.lie = false; d.cmd.act = null; if (again) { d.cmd.sit = false; d.cmd.fetch = true; } }
+    if (!again && !this.fetching) this.toHand(0.4);
   }
   private end() {
-    const { dog, ball } = this;
+    const { ball } = this, w = this.dogs()[0].walk;
     this.on = false; this.holding = false; this.orbit.setPlay(false);
-    if (!dog.cmd.fetch) dog.cmd.base = null; // 還在撿的話，撿回來才算結束
+    if (!this.fetching) this.leave(); // 還在撿的話，撿回來才算結束
     if (ball.hold === 'hand') {
-      const a = dog.walk.yaw + 0.9, p = nearestFree({ x: dog.walk.x + Math.sin(a) * 1.3, z: dog.walk.z + Math.cos(a) * 1.3 });
+      const a = w.yaw + 0.9, p = nearestFree({ x: w.x + Math.sin(a) * 1.3, z: w.z + Math.cos(a) * 1.3 });
       ball.wantSize = 1; ball.take('free', { x: p.x, y: BALL_R, z: p.z }, 0.45);
     }
   }
+  private leave() { for (const d of this.dogs()) d.cmd.base = null; }
+  /** 狗離開院子。嘴裡有球就先掉下來 */
+  gone(d: Dog) { if (this.ball.hold === 'mouth' && this.ball.owner === d.walk) { this.ball.take('free', this.ball.pos, 0.01); this.left = !this.dogs().some((x) => x !== d && x.cmd.fetch); } d.cmd.fetch = false; d.cmd.base = null; }
 
   /** 手上的球在畫面哪裡 */
   private hand() {
     const w = this.el.clientWidth, h = this.el.clientHeight;
-    this.at.set(w / 2 + this.pull.x, h - Math.min(UP, h * 0.36) + this.pull.y);
+    this.at.set(w / 2 + this.pull.x, h - (h < 500 ? 108 : Math.min(UP, h * 0.36)) + this.pull.y);
     const cam = this.orbit.cam, p = this.spot.set((this.at.x / w) * 2 - 1, 1 - (this.at.y / h) * 2, 0.5).unproject(cam).sub(cam.position).normalize();
     const f = cam.getWorldDirection(this.chest).dot(p), ground = p.y < 0 ? -(cam.position.y - 0.05) / p.y : 99, d = Math.min(DEPTH / f, ground * 0.7);
     p.multiplyScalar(d).add(cam.position);
@@ -95,7 +108,7 @@ export class Play {
 
   /** angle 是偏右幾弧度，power 是 0 到 1 的力道 */
   throw(angle: number, power: number) {
-    const { ball, dog, orbit } = this, C = CONFIG.ball;
+    const { ball, orbit } = this, C = CONFIG.ball;
     if (ball.hold !== 'hand') return;
     const cam = orbit.cam, f = cam.getWorldDirection(this.chest), a = Math.atan2(f.x, f.z) - clamp(angle, -1.2, 1.2) * 0.8;
     const from = { x: clamp(ball.body.x, FENCE.x0 + 0.4, FENCE.x1 - 0.4), y: clamp(ball.body.y, 0.5, 1.6), z: clamp(ball.body.z, -4, FENCE.z1 - 0.4) };
@@ -108,26 +121,30 @@ export class Play {
     ball.take('free', from, 0.3); ball.wantSize = 1;
     Object.assign(ball.body, { vx: (sx * d) / T, vz: (sz * d) / T, vy: (BALL_R - from.y) / T + (C.gravity * T) / 2 });
     this.pull.set(0, 0);
-    dog.cmd.sit = dog.cmd.lie = false; dog.cmd.fetch = true;
+    ball.owner = null;
+    for (const { cmd } of this.dogs()) { cmd.sit = cmd.lie = false; cmd.act = null; cmd.fetch = true; }
     this.onThrow();
   }
 
   /** 鏡頭要顧到的東西 */
   watch() {
     this.seen.length = 0;
-    if (this.on && this.dog.cmd.fetch) {
-      this.seen.push(this.chest.copy(this.dog.root.position).setY(0.7));
-      if (this.ball.hold === 'free') this.seen.push(this.ball.pos);
-    }
+    const all = this.dogs(), busy = this.on && this.fetching;
+    if (busy || all.length > 1) all.forEach((d, i) => { if (!busy || d.cmd.fetch) this.seen.push((this.chests[i] ??= new THREE.Vector3()).copy(d.root.position).setY(0.7)); });
+    if (busy && this.ball.hold === 'free') this.seen.push(this.ball.pos);
     return this.seen;
   }
+  private chests: THREE.Vector3[] = [];
 
   update(dt: number) {
-    const { ball, dog } = this, { cmd } = dog;
-    if (!cmd.fetch && !this.left && ball.hold === 'free' && this.on) { this.wait += dt; if (this.wait > 0.35) this.toHand(0.5); } else this.wait = 0;
-    if (!this.on && !cmd.fetch) cmd.base = null;
+    const { ball } = this, all = this.dogs();
+    // 球被別隻咬走了，沒搶到的就回來
+    if (ball.hold === 'mouth') for (const d of all) if (d.walk !== ball.owner) d.cmd.fetch = false;
+    const busy = this.fetching;
+    if (!busy && !this.left && ball.hold === 'free' && this.on) { this.wait += dt; if (this.wait > 0.35) this.toHand(0.5); } else this.wait = 0;
+    if (!this.on && !busy) this.leave();
     if (ball.hold === 'hand') { if (!this.holding) this.pull.multiplyScalar(Math.exp(-12 * dt)); ball.carry(this.hand()); } else ball.wantSize = 1;
-    const now = `${this.on}${cmd.sit}${ball.hold}`;
+    const now = `${this.on}${ball.hold}` + all.map((d) => `${d.cmd.sit}${d.cmd.lie && d.cmd.stay}`).join();
     if (now !== this.shown) { this.shown = now; this.onChange(); }
   }
 }

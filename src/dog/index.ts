@@ -4,13 +4,15 @@ import { Spring, chase, clamp, smooth } from '../core/util';
 import type { Ball } from '../ball/ball';
 import { BALL_R } from '../ball/physics';
 import type { FaceData } from '../face/types';
+import type { Fx } from '../fx';
 import { Puff } from '../face/puff';
-import { createBodyGeometry, createCollar, createEarGeometry, furMaterial } from './body';
+import { COATS, createBodyGeometry, createBow, createCollar, createEarGeometry, furMaterial } from './body';
+import { type Head, createHound } from './hound';
 import { type Command, type Extra, Machine, type Touch, type World } from './machine';
 import { CHANNELS, POSE0, type Pose, Rig } from './rig';
 import { Lying } from './lie';
 import { Sitting } from './sit';
-import { STATES, bow } from './states';
+import { createStates, bow } from './states';
 import { type Hit, TouchMap } from './touch';
 import { Walker } from './walk';
 
@@ -20,9 +22,13 @@ const HEAD_AT = new THREE.Vector3(0, -0.36, 0.42);
 export class Dog {
   root = new THREE.Group();
   touch: Touch = { on: false, zone: 'head', x: 0, y: 0, joy: 0, speed: 0 };
-  machine = new Machine(STATES);
+  machine = new Machine(createStates());
   walk = new Walker();
-  cmd: Command = { sit: false, lie: false, fetch: false, base: null };
+  cmd: Command = { sit: false, lie: false, stay: false, act: null, food: null, fetch: false, base: null };
+  /** 一起玩的另一隻 */
+  pal: Dog | null = null;
+  /** 這一格發出的聲音，播完由聲音那邊清掉 */
+  said: string[] = [];
   readonly sitting = new Sitting();
   readonly lying = new Lying();
   /** 跑多累，0 到 1，會喘 */
@@ -35,7 +41,7 @@ export class Dog {
   private reach = 0.9;
   private lips = new THREE.Vector3(); private front = new THREE.Vector3();
   map: TouchMap;
-  puff: Puff | null = null;
+  puff: Head | null = null;
   private rig = new Rig();
   private headRoot = new THREE.Group();
   private pose: Pose = { ...POSE0 };
@@ -51,30 +57,41 @@ export class Dog {
   private dentV = 0; private dentOn: 'head' | 'body' = 'head';
   private ears: THREE.Mesh[] = [];
   private tag: THREE.Object3D; private tagSwing = { x: 0, v: 0, last: 0 };
+  private ribbon: THREE.Object3D | null = null;
   private headSize = CONFIG.head.size;
 
-  constructor(scene: THREE.Scene, private ball: Ball) {
-    const { root, rig } = this, fur = furMaterial(this.pressBody, this.breath);
-    const body = new THREE.SkinnedMesh(createBodyGeometry(), fur);
+  constructor(private scene: THREE.Scene, private ball: Ball, private fx: Fx, readonly female = false) {
+    const coat = COATS[female ? 'female' : 'male'], { root, rig } = this, fur = furMaterial(this.pressBody, this.breath);
+    const body = new THREE.SkinnedMesh(createBodyGeometry(coat), fur);
     body.castShadow = body.receiveShadow = true; body.frustumCulled = false;
     root.add(rig.bones.pelvis, body); body.bind(rig.skeleton, new THREE.Matrix4());
     rig.bones.head.add(this.headRoot); this.headRoot.position.copy(HEAD_AT);
-    const eg = createEarGeometry(), earFur = furMaterial();
+    const eg = createEarGeometry(coat), earFur = furMaterial();
     for (const k of ['earL', 'earR'] as const) {
       const e = new THREE.Mesh(eg, earFur); e.castShadow = e.receiveShadow = true;
       if (k === 'earR') e.scale.x = -1;
       rig.bones[k].add(e); this.headRoot.add(rig.bones[k]); this.ears.push(e);
     }
-    const collar = createCollar(); this.tag = collar.tag;
+    const collar = createCollar(coat); this.tag = collar.tag;
     rig.bones.neck.add(collar.group); collar.group.position.set(0, 0.2, 0.27); collar.group.rotation.x = 0.62;
+    if (female) { this.ribbon = createBow(coat); this.headRoot.add(this.ribbon); }
     this.map = new TouchMap(rig.bones, () => this.headRoot, () => this.puff!.frame);
     root.scale.setScalar(CONFIG.dogScale); root.position.set(0, 0, 1);
     scene.add(root);
   }
+  /** 放到院子裡某個地方 */
+  place(x: number, z: number, yaw: number) { this.walk.put(x, z, yaw); this.root.position.set(x, 0, z); this.root.rotation.y = yaw; }
+  /** 加進院子或離開 */
+  show(on: boolean) { if (on) this.scene.add(this.root); else this.scene.remove(this.root); }
+  /** 現在沒事，可以被叫去玩 */
+  get free() { const { cmd, touch, machine } = this; return !!machine.current.idle && machine.current.name !== 'dine' && !cmd.sit && !(cmd.lie && cmd.stay) && !cmd.act && !cmd.fetch && !cmd.food && !cmd.base && !touch.on; }
+  /** 被另一隻狗找去玩 */
+  send(state: string) { this.cmd.lie = false; this.machine.go(state); }
 
-  setFace(face: FaceData) {
+  /** null 是一般的狗頭 */
+  setFace(face: FaceData | null) {
     const old = this.puff;
-    this.puff = new Puff(face, this.pressHead);
+    this.puff = face ? new Puff(face, this.pressHead) : createHound(COATS[this.female ? 'female' : 'male'], this.pressHead);
     if (old) { this.headRoot.remove(old.mesh); old.dispose(); }
     this.headRoot.add(this.puff.mesh);
     this.map.headParts = [this.puff.mesh, ...this.ears];
@@ -82,9 +99,10 @@ export class Dog {
     b.earL.position.copy(L.at); b.earR.position.copy(R.at);
     b.earL.scale.setScalar(size); b.earR.scale.setScalar(size);
     this.rig.earRest = { L: L.tilt, R: -R.tilt };
+    this.ribbon?.position.set(R.at.x * 0.8, R.at.y + 0.06, 0.12); if (this.ribbon) this.ribbon.rotation.z = 0.5;
     // 找臉在嘴巴高度最凸的地方，球就放在那前面
     const p = this.puff.mesh.geometry.attributes.position, { x, y } = this.puff.lips; let z = 0;
-    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) - x) < 0.12 && Math.abs(p.getY(i) - y) < 0.12) z = Math.max(z, p.getZ(i));
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) - x) < 0.2 && Math.abs(p.getY(i) - y) < 0.12) z = Math.max(z, p.getZ(i));
     this.lips.set(x, y - 0.17, z); // 球比嘴巴大，放低一點才不會蓋住鼻子
     this.measure();
   }
@@ -126,7 +144,7 @@ export class Dog {
     // 鏡頭在狗的哪個方向
     const dx = cam.x - this.root.position.x, dz = cam.z - this.root.position.z, r = Math.hypot(dx, dz);
     const yaw = Math.atan2(dx, dz) - this.root.rotation.y, camYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-    const w: World = { dt, time, camYaw, camPitch: Math.atan2(cam.y - 1.1, r), touch, walk, ball, cmd, sit: Math.max(this.sitting.k, this.lying.k), toCam: Math.atan2(dx, dz), reach: this.reach, mouth: this.mouth };
+    const w: World = { dt, time, camYaw, camPitch: Math.atan2(cam.y - 1.1, r), touch, walk, ball, cmd, sit: Math.max(this.sitting.k, this.lying.k), toCam: Math.atan2(dx, dz), reach: this.reach, mouth: this.mouth, female: this.female, pal: this.pal };
 
     Object.assign(want, POSE0);
     const ex: Extra = { wag: 0, look: 1, breath: 1, ball: false };
@@ -190,16 +208,29 @@ export class Dog {
       this.dentV += ((depth - press.w) * P.dentSpring - this.dentV * 15) * h; press.w += this.dentV * h;
     }
 
-    walk.pose(this.rig);
+    walk.pose(this.rig, dt);
     this.rig.apply(pose);
     this.findMouth();
-    if (ball.hold === 'mouth') ball.carry(this.mouth);
+    if (ex.say) this.said.push(ex.say);
+    if (ex.fx) this.spray(ex.fx, dt);
+    if (ball.hold === 'mouth' && ball.owner === walk) ball.carry(this.mouth);
 
     // 圓牌晃
     const T = this.tagSwing, move = (pose.yaw + pose.neckY + pose.headR - T.last) / Math.max(dt, 1e-3); T.last = pose.yaw + pose.neckY + pose.headR;
     T.v += (-T.x * 90 - T.v * 4 - clamp(move, -6, 6) * 6) * Math.min(dt, 0.03); T.x = clamp(T.x + T.v * Math.min(dt, 0.03), -0.7, 0.7);
     this.jingle = Math.abs(T.v);
     this.tag.rotation.set(-0.62 - pose.neckP, 0, T.x);
+  }
+
+  private jet = 0; private from = new THREE.Vector3(); private to = new THREE.Vector3();
+  private spray(what: 'pee' | 'crumb', dt: number) {
+    const { from, to, fx } = this, r = () => Math.random() - 0.5;
+    if (what === 'crumb') { const c = this.cmd.food?.kind.crumb ?? '#8a5a30'; for (let i = 0; i < 4; i++) fx.spawn(from.copy(this.mouth), r() * 1.4, 0.8 + Math.random(), r() * 1.4, 0.014 + Math.random() * 0.012, c, 0.9); return; }
+    this.root.updateMatrixWorld();
+    this.root.localToWorld(from.set(this.female ? 0 : 0.1, this.female ? 0.6 : 0.95, this.female ? -0.95 : -0.62)); this.root.localToWorld(to.set(this.female ? 0 : 2.1, 0.1, this.female ? -1.05 : -0.5));
+    const T = this.female ? 0.16 : 0.36; this.jet += dt * 55;
+    for (; this.jet > 1; this.jet--) fx.spawn(from, (to.x - from.x) / T + r() * 0.12, (0.05 - from.y) / T + 4.9 * T, (to.z - from.z) / T + r() * 0.12, 0.011, '#f1dc5a', T + 0.05);
+    fx.wet(to.x, to.z, dt);
   }
 
   triangles() { let n = 0; this.root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && o.visible) n += (g.index ? g.index.count : g.attributes.position.count) / 3; }); return n; }

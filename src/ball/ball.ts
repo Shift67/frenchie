@@ -12,6 +12,8 @@ export class Ball {
   mesh = new THREE.Group();
   body: Body = { x: 1.35, y: BALL_R, z: 2.5, vx: 0, vy: 0, vz: 0 };
   hold: Hold = 'free';
+  /** 哪隻狗咬著（用牠的 walk 認） */
+  owner: object | null = null;
   /** 換手時畫面上慢慢滑過去，不會瞬間移動 */
   private slip = new THREE.Vector3(); private slipT = 0; private slipLen = 0.25;
   /** 畫面上的大小。拿在手上時離鏡頭很近，要縮小 */

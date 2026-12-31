@@ -42,7 +42,11 @@ function field(X: number, y: number, z: number) {
   return Math.max(d, 0.004 - y); // 腳底是平的
 }
 
-const FAWN = new THREE.Color('#c08a55'), DARK = new THREE.Color('#a06e41'), WHITE = new THREE.Color('#efe6d8');
+/** 毛色和項圈。公的淺棕，母的奶油色 */
+export interface Coat { fur: string; dark: string; collar: string }
+export const COATS: Record<'male' | 'female', Coat> = { male: { fur: '#c08a55', dark: '#a06e41', collar: '#d3281f' }, female: { fur: '#e6cfa8', dark: '#cdaa7a', collar: '#d9688a' } };
+const FAWN = new THREE.Color(), DARK = new THREE.Color(), WHITE = new THREE.Color('#efe6d8');
+const wear = (c: Coat) => { FAWN.set(c.fur); DARK.set(c.dark); };
 
 function colour(x: number, y: number, z: number, ny: number, c: THREE.Color) {
   c.copy(FAWN).lerp(DARK, smooth(1.55, 2.15, y) * 0.75);
@@ -57,10 +61,10 @@ function colour(x: number, y: number, z: number, ny: number, c: THREE.Color) {
 
 const UNI = { fur: { value: CONFIG.body.fur } };
 /** 毛流：很淡的深淺，順著身體往後、順著腿往下 */
-export function furMaterial(press?: { value: THREE.Vector4 }, breath?: { value: number }) {
+export function furMaterial(press?: { value: THREE.Vector4 }, breath?: { value: number }, toes = !!press) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uFur = UNI.fur; s.uniforms.uToe = { value: press ? 1 : 0 };
+    s.uniforms.uFur = UNI.fur; s.uniforms.uToe = { value: toes ? 1 : 0 };
     s.vertexShader = 'varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
     if (press) dent(s, press, 0.34);
     if (breath) {
@@ -106,7 +110,16 @@ export function dent(s: { uniforms: Record<string, THREE.IUniform>; vertexShader
       { vec3 q = position - uPress.xyz; transformed -= normal * uPress.w * exp(-dot(q,q)/${r2}); }`);
 }
 
-export function createBodyGeometry() {
+let shape: THREE.BufferGeometry | null = null;
+/** 形狀只算一次，第二隻狗換顏色就好 */
+export function createBodyGeometry(coat: Coat) {
+  wear(coat); const c = new THREE.Color();
+  if (!shape) return (shape = buildBody());
+  const g = shape.clone(), P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color as THREE.BufferAttribute;
+  for (let i = 0; i < P.count; i++) { colour(Math.abs(P.getX(i)), P.getY(i), P.getZ(i), N.getY(i), c); C.setXYZ(i, c.r, c.g, c.b); }
+  return g;
+}
+function buildBody() {
   const { P, N, I } = nets(field, [-1.02, -0.06, -1.66], [1.02, 2.96, 1.66], CONFIG.body.voxel);
   const n = P.length / 3, B = BONE_NAMES.length, C = new Float32Array(n * 3), c = new THREE.Color();
   let W = new Float32Array(n * B);
@@ -156,7 +169,8 @@ export function createBodyGeometry() {
 }
 
 /** 蝙蝠耳：底寬、頂圓、直直立著，內側粉紅 */
-export function createEarGeometry() {
+export function createEarGeometry(coat: Coat) {
+  wear(coat);
   const pink = new THREE.Color('#d79a8a'), c = new THREE.Color();
   const k = (y: number) => 1.04 - 0.42 * Math.max(0, y + 0.12) - 0.5 * Math.max(0, y - 0.12) ** 1.6;
   const outer = (x: number, y: number, z: number) => ell(x / k(y), y, z + 0.9 * x * x, 0, 0, 0, 0.37, 0.52, 0.13);
@@ -177,7 +191,7 @@ export function createEarGeometry() {
 }
 
 /** 紅項圈和金色圓牌，蓋住脖子和頭的接縫 */
-export function createCollar() {
+export function createCollar(coat: Coat) {
   const g = new THREE.Group(), seg = 56, prof = [[-0.0, -0.1], [0.045, -0.085], [0.06, 0], [0.045, 0.085], [0, 0.1], [-0.05, 0.06], [-0.05, -0.06]];
   const P: number[] = [], I: number[] = [];
   for (let i = 0; i < seg; i++) {
@@ -190,7 +204,7 @@ export function createCollar() {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals();
-  const band = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#d3281f', roughness: 0.55 }));
+  const band = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: coat.collar, roughness: 0.55 }));
   const gold = new THREE.MeshStandardMaterial({ color: '#d9b04a', metalness: 0.65, roughness: 0.34 });
   const tag = new THREE.Group(); tag.position.set(0, -0.07, 0.6);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 18), gold); ring.rotation.y = Math.PI / 2;
@@ -198,4 +212,13 @@ export function createCollar() {
   tag.add(ring, disc); g.add(band, tag);
   g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
   return { group: g, tag };
+}
+
+/** 母狗耳朵旁的蝴蝶結 */
+export function createBow(coat: Coat) {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: coat.collar, roughness: 0.6 });
+  for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), m), p = w.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.3 + 0.7 * smooth(-1, 0.4, p.getX(i) * s); p.setY(i, p.getY(i) * k); p.setZ(i, p.getZ(i) * k); } w.geometry.computeVertexNormals(); w.scale.set(0.2, 0.17, 0.075); w.position.x = s * 0.19; w.rotation.z = s * 0.15; g.add(w); }
+  const k = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), m); g.add(k);
+  g.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+  return g;
 }

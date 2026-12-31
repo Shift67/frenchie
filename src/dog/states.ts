@@ -1,4 +1,4 @@
-// 狗會做的事。站著、被摸、甩頭可以坐著或趴著做；閒晃、聞草、追球、叼回來會移動
+// 狗會做的事。每隻狗自己一套（createStates），才不會互相搶記憶。站著、被摸、甩頭可以坐著或趴著做；閒晃、聞草、追球、叼回來會移動
 import { CONFIG } from '../config';
 import { intercept } from '../ball/physics';
 import { clamp, smooth } from '../core/util';
@@ -7,19 +7,59 @@ import type { State, World } from './machine';
 import type { Pose } from './rig';
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
-/** 有命令要做就回傳該換去哪個狀態 */
+/** 按鈕叫得動的動作。pose 是要先站好、先坐好，還是怎樣都行。加一個動作就多寫一筆，再寫同名的 State */
+export const ACTIONS: { id: string; name: string; pose: 'stand' | 'sit' | 'any'; pair?: boolean }[] = [
+  { id: 'shake', name: '大力搖頭', pose: 'any' }, { id: 'nope', name: '小力搖頭', pose: 'any' },
+  { id: 'pee', name: '尿尿', pose: 'stand' }, { id: 'bark', name: '叫一聲', pose: 'any' }, { id: 'howl', name: '嚎叫', pose: 'any' },
+  { id: 'paw', name: '握手', pose: 'sit' }, { id: 'spin', name: '轉圈', pose: 'stand' }, { id: 'stretch', name: '伸懶腰', pose: 'stand' },
+  { id: 'invite', name: '你追我跑', pose: 'stand', pair: true },
+];
+/** 開始做按鈕叫的動作。空字串是還在換姿勢，再等一下 */
+function begin(w: World): string {
+  const { cmd } = w, a = ACTIONS.find((x) => x.id === cmd.act);
+  if (!a) { cmd.act = null; return ''; }
+  if (a.pose === 'stand') { cmd.sit = cmd.lie = false; if (w.sit > 0.06) return ''; }
+  if (a.pose === 'sit') { cmd.sit = true; cmd.lie = false; if (w.sit < 0.98) return ''; }
+  cmd.act = null; return a.id;
+}
+/** 有命令要做就回傳該換去哪個狀態，空字串是原地等 */
 function duty(w: World): string | void {
   const { cmd, walk, ball } = w;
+  if (cmd.act) return begin(w);
   if (cmd.sit) return;
-  if (cmd.fetch) return ball.hold === 'mouth' ? 'carry' : 'watch';
-  if (cmd.base && w.sit < 0.05 && !w.touch.on && (dist(walk, cmd.base) > 0.6 || Math.abs(w.camYaw) > 1.1)) return 'come';
+  if (cmd.fetch) { if (ball.hold !== 'mouth') return 'watch'; if (ball.owner === walk) return 'carry'; cmd.fetch = false; } // 被別隻先咬走了
+  if (cmd.food) return w.sit < 0.05 ? 'dine' : '';
+  if (cmd.base && !cmd.lie && w.sit < 0.05 && !w.touch.on && (dist(walk, cmd.base) > 0.6 || Math.abs(w.camYaw) > 1.1)) return 'come';
 }
 
 const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
+const stopped = (w: World) => w.cmd.sit || w.cmd.lie || !!w.cmd.act;
+/** 動作做到一半，有新的命令就提早結束 */
+const cut = (w: World, t: number) => t > 0.5 && (!!w.cmd.act || w.cmd.fetch || !!w.cmd.food);
+const BOW = { neckP: 15, headP: 15, y: 13, pitch: 13, bend: 13, z: 13 };
+const toward = (w: World, p: Pt) => Math.atan2(p.x - w.walk.x, p.z - w.walk.z);
+/** 自己在做事時，玩家有什麼要牠做的 */
+const called = (w: World) => (stopped(w) ? 'halt' : w.cmd.fetch ? 'watch' : w.cmd.food ? 'dine' : w.cmd.base ? 'come' : w.touch.on ? 'pet' : undefined);
+
+/** 低頭碰到地上的球。a 是低到什麼程度 */
+export function bow(p: Pose, a: number) {
+  p.y -= 0.3 * a; p.pitch += 0.2 * a; p.bend += 0.12 * a; p.z -= 0.08 * a;
+  p.neckP += 0.72 * a; p.headP += 0.28 * a; p.tailP += 0.35 * a;
+}
+/** 找一個走得到、離現在 near 到 far 公尺的地方 */
+function spot(w: World, near: number, far: number, spread: number): Pt {
+  for (let i = 0; i < 12; i++) {
+    const a = w.walk.yaw + (Math.random() * 2 - 1) * spread, d = near + Math.random() * (far - near), p = { x: w.walk.x + Math.sin(a) * d, z: w.walk.z + Math.cos(a) * d };
+    const q = nearestFree(p); if (dist(p, q) < 0.05) return q;
+  }
+  return nearestFree({ x: Math.random() * 4 - 2, z: Math.random() * 3 });
+}
+
+export function createStates(): State[] {
 let bored = 6, last = '';
 /** 閒下來要做什麼，不會連續做同一件 */
 function idea(w: World) {
-  const I = CONFIG.idle, list = (w.sit > 0.05 ? [['shake', I.shake]] : [['wander', I.wander], ['sniff', I.sniff], ['lie', I.lie], ['shake', I.shake]]) as [string, number][];
+  const I = CONFIG.idle, list = (w.sit > 0.05 ? [['shake', I.shake]] : [['wander', I.wander], ['sniff', I.sniff], ['lie', I.lie], ['shake', I.shake], ['pee', I.pee], ['bark', I.bark], ['stretch', I.stretch], ...(w.pal?.free ? [['invite', I.chasePal], ['greet', I.greet]] : [])]) as [string, number][];
   const pool = list.length > 1 ? list.filter(([n]) => n !== last) : list; let r = Math.random() * pool.reduce((s, [, k]) => s + k, 0);
   for (const [n, k] of pool) if ((r -= k) < 0) return (last = n);
 }
@@ -29,7 +69,7 @@ const stand: State = {
   name: 'stand', sit: true, idle: true,
   enter() { bored = between(CONFIG.idle.wait); },
   update(w, p, e) {
-    const next = duty(w); if (next) return next;
+    const next = duty(w); if (next !== undefined) { if (next) return next; bored = 2; }
     if (w.ball.hold === 'hand') { e.ball = true; e.wag = 0.3; } // 球在你手上，盯著看
     p.x = Math.sin(w.time * 0.37) * 0.035; p.roll = Math.sin(w.time * 0.37) * 0.018;
     p.headR = Math.sin(w.time * 0.23 + 1) * 0.05;
@@ -38,7 +78,7 @@ const stand: State = {
     if (w.cmd.base || w.touch.joy > 0) return; // 等你丟球，不亂跑
     if ((bored -= w.dt) > 0) return;
     bored = between(CONFIG.idle.wait);
-    if (w.cmd.lie) { w.cmd.lie = false; return; }
+    if (w.cmd.lie) { if (!w.cmd.stay) w.cmd.lie = false; return; }
     const todo = idea(w);
     if (todo === 'lie') { w.cmd.lie = true; bored = between(CONFIG.idle.lieFor); } else return todo;
   },
@@ -49,7 +89,7 @@ const pet: State = {
   name: 'pet', sit: true, enter() { joyful = false; },
   speed: { headP: 13, headR: 13, headY: 11, neckP: 12, neckY: 11, neckR: 11, squash: 16, headUp: 12, earL: 14, earR: 14, earOut: 14, y: 11, bend: 11, side: 9, chest: 10 },
   update(w, p, e, t) {
-    const { touch: h } = w, next = w.cmd.fetch && duty(w), push = CONFIG.pet.push, on = h.on ? 1 : smooth(0, 0.6, h.joy) * 0.55, j = h.joy;
+    const { touch: h } = w, next = (w.cmd.fetch || w.cmd.act || w.cmd.food) && duty(w), push = CONFIG.pet.push, on = h.on ? 1 : smooth(0, 0.6, h.joy) * 0.55, j = h.joy;
     if (next) return next;
     e.wag = Math.max(j, h.on ? 0.12 : 0);
     if (h.zone === 'head') {
@@ -90,8 +130,9 @@ const shake: State = {
   name: 'shake', sit: true,
   speed: { headR: 40, headY: 36, headP: 14, neckR: 36, neckP: 12, earL: 34, earR: 34, earOut: 30, roll: 26, twist: 26, yaw: 20, x: 20, y: 12, tailY: 24 },
   update(w, p, e, t) {
-    if (t > 0.25 && w.cmd.fetch) return duty(w) || 'stand';
+    if (cut(w, t)) return 'stand';
     const size = CONFIG.idle.shakeSize, a = smooth(0.12, 0.4, t) * (1 - smooth(1.25, 1.95, t)), ph = 19 * t - 2.2 * t * t, s = Math.sin(ph), late = Math.sin(ph - 0.9), up = 1 - w.sit * 0.7;
+    if (t - w.dt <= 0.12 && t > 0.12) e.say = 'shake';
     e.look = 0.5 * (1 - a) + 0.05;
     p.headR = s * size * a; p.neckR = s * 0.4 * a; p.headY = Math.cos(ph) * 0.4 * a;
     p.neckP = 0.24 * a; p.headP = 0.1 * a; p.y = -0.12 * a * up;
@@ -103,16 +144,6 @@ const shake: State = {
   },
 };
 
-/** 自己在做事時，玩家有什麼要牠做的 */
-const called = (w: World) => (w.cmd.sit ? 'halt' : w.cmd.fetch ? 'watch' : w.cmd.base ? 'come' : w.touch.on ? 'pet' : undefined);
-/** 找一個走得到、離現在 near 到 far 公尺的地方 */
-function spot(w: World, near: number, far: number, spread: number): Pt {
-  for (let i = 0; i < 12; i++) {
-    const a = w.walk.yaw + (Math.random() * 2 - 1) * spread, d = near + Math.random() * (far - near), p = { x: w.walk.x + Math.sin(a) * d, z: w.walk.z + Math.cos(a) * d };
-    const q = nearestFree(p); if (dist(p, q) < 0.05) return q;
-  }
-  return nearestFree({ x: Math.random() * 4 - 2, z: Math.random() * 3 });
-}
 
 let place: Pt = { x: 0, z: 0 }, picked = false;
 /** 閒晃：慢慢走去院子裡某個地方，邊走邊看 */
@@ -143,34 +174,29 @@ const sniff: State = {
   },
 };
 
-/** 低頭碰到地上的球。a 是低到什麼程度 */
-export function bow(p: Pose, a: number) {
-  p.y -= 0.3 * a; p.pitch += 0.2 * a; p.bend += 0.12 * a; p.z -= 0.08 * a;
-  p.neckP += 0.72 * a; p.headP += 0.28 * a; p.tailP += 0.35 * a;
-}
-const BOW = { neckP: 15, headP: 15, y: 13, pitch: 13, bend: 13, z: 13 };
-const toward = (w: World, p: Pt) => Math.atan2(p.x - w.walk.x, p.z - w.walk.z);
 
 /** 走回你面前，轉過來看你 */
 const come: State = {
   name: 'come',
   update(w, _p, e) {
-    if (w.cmd.sit || !w.cmd.base) return 'halt';
+    if (stopped(w) || !w.cmd.base) return 'halt';
     if (w.cmd.fetch) return 'watch';
+    if (w.cmd.food) return 'dine';
     e.wag = 0.25; e.ball = w.ball.hold === 'hand';
     if (dist(w.walk, w.cmd.base) > 0.12 && w.walk.goTo(w.cmd.base, 1.5) > 0) return;
     if (w.walk.face(w.toCam) < 0.12) return 'stand';
   },
 };
 
+let delay = 0;
 /** 球丟出去了：先盯著，身體壓低準備衝 */
 const watch: State = {
-  name: 'watch',
+  name: 'watch', enter() { delay = CONFIG.move.react + Math.random() * 0.25; },
   update(w, p, e, t) {
-    if (w.cmd.sit) return 'halt';
+    if (stopped(w)) return 'halt';
     e.ball = true; e.wag = 0.35;
     p.y = -0.1; p.pitch = 0.04; p.earL = p.earR = -0.1;
-    if (t > CONFIG.move.react && w.sit < 0.3) return 'chase';
+    if (t > delay && w.sit < 0.3) return 'chase';
   },
 };
 
@@ -180,7 +206,7 @@ const chase: State = {
   name: 'chase',
   enter() { plan = 0; },
   update(w, _p, e, t) {
-    if (w.cmd.sit) return 'halt';
+    if (stopped(w)) return 'halt';
     const { walk, ball } = w, b = ball.body;
     if (ball.hold !== 'free') return 'stand';
     e.ball = true;
@@ -201,13 +227,14 @@ const chase: State = {
 const pick: State = {
   name: 'pick', speed: BOW,
   update(w, p, e, t) {
-    if (w.cmd.sit) return 'halt';
+    if (stopped(w)) return 'halt';
     const { walk, ball } = w, b = ball.body, held = ball.hold === 'mouth';
+    if (ball.hold === 'hand' || (held && ball.owner !== walk)) return 'stand';
     e.look = 0; e.wag = 0.4;
     if (!held) {
       const off = walk.face(toward(w, b)), k = Math.exp(-9 * w.dt); b.vx *= k; b.vz *= k;
       if (dist(walk, b) > w.reach + 0.6 && t < 1) return 'chase';
-      if (t > 0.42 && (off < 0.2 || t > 1.5)) { ball.take('mouth', w.mouth, 0.16); caught = t; }
+      if (t > 0.42 && (off < 0.2 || t > 1.5)) { ball.take('mouth', w.mouth, 0.16); ball.owner = walk; caught = t; }
     } else if (t > caught + 0.12) return 'carry';
     bow(p, smooth(0, 0.3, t));
   },
@@ -218,8 +245,8 @@ let caught = 0;
 const carry: State = {
   name: 'carry',
   update(w, p, e) {
-    if (w.cmd.sit) return 'halt';
-    if (w.ball.hold !== 'mouth') return 'stand';
+    if (stopped(w)) return 'halt';
+    if (w.ball.hold !== 'mouth' || w.ball.owner !== w.walk) return 'stand';
     e.look = 0.15; e.wag = 0.45; p.headP = -0.08; p.neckP = -0.08;
     const base = w.cmd.base;
     if (base && dist(w.walk, base) > 0.12 && w.walk.goTo(base, CONFIG.move.trot) > 0) return;
@@ -232,10 +259,10 @@ const carry: State = {
 const drop: State = {
   name: 'drop', speed: BOW,
   update(w, p, e, t) {
-    if (w.cmd.sit) return 'halt';
+    if (stopped(w)) return 'halt';
     e.look = 0; e.wag = 0.4;
     bow(p, smooth(0, 0.3, t) * (1 - smooth(0.5, 0.75, t)));
-    if (t > 0.42 && w.ball.hold === 'mouth') w.ball.take('free', w.ball.pos, 0.01);
+    if (t > 0.42 && w.ball.hold === 'mouth' && w.ball.owner === w.walk) w.ball.take('free', w.ball.pos, 0.01);
     if (t > 0.6) { w.cmd.fetch = false; w.cmd.sit = true; return 'stand'; }
   },
 };
@@ -244,10 +271,232 @@ const drop: State = {
 const halt: State = {
   name: 'halt',
   update(w, p, _e, t) {
-    if (w.ball.hold === 'mouth') w.ball.take('free', w.ball.pos, 0.01);
+    if (w.ball.hold === 'mouth' && w.ball.owner === w.walk) w.ball.take('free', w.ball.pos, 0.01);
     p.pitch = -0.05 * smooth(0.3, 2, w.walk.speed); p.y = -0.06;
-    if (!w.cmd.sit || w.walk.settled || t > 3) return 'stand';
+    if (!stopped(w) || w.walk.settled || t > 3) return 'stand';
   },
 };
 
-export const STATES = [stand, pet, shake, wander, sniff, come, watch, chase, pick, carry, drop, halt];
+/** 小力搖頭：像在說不要 */
+const nope: State = {
+  name: 'nope', sit: true, speed: { headY: 22, neckY: 20, headR: 14, earL: 16, earR: 16 },
+  update(w, p, e, t) {
+    if (cut(w, t)) return 'stand';
+    const a = smooth(0, 0.25, t) * (1 - smooth(1.3, 1.7, t)), s = Math.sin(t * 9.5);
+    e.look = 1 - a * 0.4; p.headY = s * 0.42 * a; p.neckY = s * 0.12 * a; p.headR = 0.1 * a; p.headP = 0.06 * a;
+    p.earL = 0.15 * a * (1 + s); p.earR = 0.15 * a * (1 - s);
+    if (t > 1.9) return 'stand';
+  },
+};
+
+/** 尿尿：公的抬後腳，母的蹲下 */
+const pee: State = {
+  name: 'pee', speed: { x: 9, roll: 9, y: 8 },
+  update(w, p, e, t) {
+    if (stopped(w) || cut(w, t)) return 'stand';
+    const a = smooth(0, 0.7, t) * (1 - smooth(3.4, 3.9, t));
+    e.look = 0.75; p.earOut = 0.2 * a;
+    if (w.female) { p.y = -0.62 * a; p.pitch = -0.3 * a; p.neckP = 0.18 * a; p.tailP = 0.7 * a; w.walk.raise('hl', 0.12 * a, 0, 0.25 * a); w.walk.raise('hr', -0.12 * a, 0, 0.25 * a); }
+    else { p.x = -0.2 * a; p.roll = 0.2 * a; p.y = -0.04 * a; p.twist = -0.12 * a; p.headR = -0.1 * a; w.walk.raise('hl', 0.62 * a, 0.72 * a, 0.12 * a); }
+    if (t > 0.85 && t < 3.3) { e.fx = 'pee'; if (t - w.dt <= 0.85) e.say = 'pee'; }
+    if (t > 4.1) return 'stand';
+  },
+};
+
+/** 叫：頭往上一頂一頂，前面跟著彈起來 */
+const bark: State = {
+  name: 'bark', sit: true, speed: { headP: 26, neckP: 26, y: 22, pitch: 22, headUp: 24, squash: 26, earL: 20, earR: 20 },
+  update(w, p, e, t) {
+    if (cut(w, t)) return 'stand';
+    const k = Math.floor((t - 0.2) / 0.46), u = (t - 0.2) / 0.46 - k, on = t > 0.2 && k < 3, a = on ? smooth(0, 0.18, u) * (1 - smooth(0.25, 0.7, u)) : 0, up = 1 - w.sit;
+    if (on && u * 0.46 - w.dt <= 0) e.say = 'bark';
+    e.wag = 0.35; p.headP = -0.4 * a + 0.05; p.neckP = -0.22 * a; p.headUp = 0.1 * a; p.squash = -0.07 * a;
+    p.y = (-0.08 + 0.12 * a) * up; p.pitch = -0.07 * a * up; p.earL = p.earR = 0.3 * a;
+    if (t > 1.8) return 'stand';
+  },
+};
+
+/** 嚎叫：鼻子指天空 */
+const howl: State = {
+  name: 'howl', sit: true, speed: { headP: 6, neckP: 6 },
+  update(w, p, e, t) {
+    if (cut(w, t)) return 'stand';
+    const a = smooth(0, 0.6, t) * (1 - smooth(2.9, 3.4, t));
+    if (t > 0.55 && t - w.dt <= 0.55) e.say = 'howl';
+    e.look = 0.1; p.headP = (-0.62 + Math.sin(t * 13) * 0.02) * a; p.neckP = -0.38 * a; p.headUp = 0.1 * a; p.squash = -0.04 * a; p.earL = p.earR = 0.7 * a; p.headR = Math.sin(t * 1.6) * 0.08 * a;
+    if (t > 3.6) return 'stand';
+  },
+};
+
+/** 握手：坐著伸出一隻前腳 */
+const paw: State = {
+  name: 'paw', sit: true, speed: { roll: 8, x: 8 },
+  update(w, p, e, t) {
+    if (cut(w, t) || !w.cmd.sit) return 'stand';
+    const a = smooth(0, 0.45, t) * (1 - smooth(3, 3.5, t));
+    e.wag = 0.3; w.walk.raise('fr', 0.16 * a, (0.72 + Math.sin(t * 7) * 0.05 * smooth(0.6, 0.9, t)) * a, 0.62 * a);
+    p.x = 0.06 * a; p.roll = -0.05 * a; p.headR = 0.16 * a;
+    if (t > 3.7) return 'stand';
+  },
+};
+
+let turned = 0, faced = 0;
+/** 開心轉圈，兩圈 */
+const spin: State = {
+  name: 'spin', enter() { turned = -1; },
+  update(w, p, e, t) {
+    if (stopped(w) || (t > 0.5 && w.cmd.fetch)) return 'stand';
+    if (turned < 0) { turned = 0; faced = w.walk.yaw; }
+    turned += Math.abs(Math.atan2(Math.sin(w.walk.yaw - faced), Math.cos(w.walk.yaw - faced))); faced = w.walk.yaw;
+    e.wag = 0.7; e.look = 0; p.side = 0.4; p.neckY = 0.35; p.headY = 0.3; p.y = -0.08 + Math.abs(Math.sin(t * 9)) * 0.05;
+    if (turned > Math.PI * 4 || t > 5) return 'stand';
+    w.walk.face(w.walk.yaw + 1.6);
+  },
+};
+
+/** 伸懶腰，也是找人玩的姿勢：前面趴低、屁股翹高 */
+function playBow(w: World, p: Pose, a: number) {
+  p.y -= 0.1 * a; p.pitch += 0.42 * a; p.bend -= 0.1 * a; p.neckP -= 0.28 * a; p.headP -= 0.16 * a; p.tailP += 0.7 * a;
+  w.walk.raise('fl', 0.03 * a, 0, 0.62 * a); w.walk.raise('fr', -0.03 * a, 0, 0.62 * a);
+}
+const stretch: State = {
+  name: 'stretch', speed: { y: 5, pitch: 5 },
+  update(w, p, e, t) {
+    if (stopped(w) || cut(w, t)) return 'stand';
+    const a = smooth(0, 0.8, t) * (1 - smooth(2.2, 2.9, t));
+    playBow(w, p, a); e.look = 0.6; e.wag = 0.25 * a; p.earL = p.earR = 0.4 * a; p.headR = Math.sin(t * 5) * 0.04 * a;
+    if (t > 3.1) return 'stand';
+  },
+};
+
+let dish: Pt = { x: 0, z: 0 }, replan = 0;
+/** 走去吃東西 */
+const dine: State = {
+  name: 'dine', idle: true, enter() { replan = 0; },
+  update(w, _p, e, t) {
+    const f = w.cmd.food;
+    if (stopped(w)) return 'halt';
+    if (w.cmd.fetch) return 'watch';
+    if (!f) return 'stand';
+    e.look = 0; e.wag = 0.5;
+    if ((replan -= w.dt) <= 0) { replan = 0.3; dish = [w.reach, w.reach - 0.12, w.reach + 0.12, SURE].reduce<Pt | null>((s, d) => s ?? standFor(f.body, w.walk, d), null) ?? nearestFree(f.body); }
+    const still = Math.hypot(f.body.vx, f.body.vz) < 0.5 && f.body.y < 0.4;
+    if (w.walk.goTo(dish, CONFIG.food.speed) < 0.08) { const off = w.walk.face(toward(w, f.body)); if (still && (off < 0.15 || t > 12)) return 'eat'; }
+  },
+};
+
+let bites = 0;
+/** 低頭吃。討厭的聞一聞就走開，大骨頭趴著啃 */
+const eat: State = {
+  name: 'eat', sit: true, speed: { ...BOW, headP: 18 }, enter() { bites = 0; },
+  update(w, p, e, t) {
+    const { cmd } = w, f = cmd.food;
+    if (cmd.act || cmd.sit || cmd.fetch || !f || f.left <= 0) { if (f?.kind.taste === 'gnaw') cmd.lie = false; return 'stand'; }
+    e.look = 0;
+    if (f.kind.hate && f.kind.hate === (w.female ? 'female' : 'male')) {
+      bow(p, 0.85 * smooth(0, 0.4, t) * (1 - smooth(1.5, 1.8, t))); p.headP += Math.sin(t * 15) * 0.02;
+      if (t > 1.9) { f.no.add(f.eater!); f.eater = null; f.refusedAt = f.age; cmd.food = null; cmd.act = 'nope'; return 'stand'; }
+      return;
+    }
+    const gnaw = f.kind.taste === 'gnaw', start = gnaw ? 1.6 : 0.4, k = clamp((t - start) / f.kind.time, 0, 1);
+    e.wag = 0.35;
+    if (gnaw) {
+      cmd.lie = true; cmd.stay = false;
+      // 骨頭夾在兩隻前腳中間，歪頭啃
+      const pull = 1 - Math.exp(-5 * w.dt); f.body.x += (w.mouth.x - f.body.x) * pull; f.body.z += (w.mouth.z - f.body.z) * pull;
+      const a = smooth(1, 1.6, t); p.neckP = 0.62 * a; p.headP = (0.12 + Math.sin(t * 11) * 0.05) * a; p.headR = Math.sin(t * 0.9) * 0.3 * a;
+    } else { bow(p, smooth(0, 0.3, t)); p.headP += Math.sin(t * 17) * 0.07 * smooth(0.35, 0.5, t); p.headR = Math.sin(t * 2.3) * 0.08; }
+    f.left = Math.max(0.02, 1 - k * 0.98);
+    const n = Math.floor((t - start) / 0.37); if (t > start && n >= bites) { bites = n + 1; e.say = 'eat'; e.fx = 'crumb'; }
+    if (k >= 1) {
+      f.left = 0; cmd.food = null; const { taste } = f.kind;
+      if (taste === 'love') cmd.act = 'spin'; else if (taste === 'sour') cmd.act = 'shake'; else if (gnaw) { bored = 4; return 'stand'; }
+      return 'stand';
+    }
+  },
+};
+
+/** 對方還在、還願意玩 */
+const palIn = (w: World, ...names: string[]) => !!w.pal && names.includes(w.pal.machine.current.name);
+/** 找對方玩：跑到牠面前趴低，牠有空就開始追 */
+const invite: State = {
+  name: 'invite',
+  update(w, p, e, t) {
+    const c = called(w); if (c) return c;
+    if (!w.pal) return 'stand';
+    e.wag = 0.6; e.look = 0;
+    if (asked < 0) {
+      if (dist(w.walk, w.pal.walk) > 1.7 && t < 8 && w.walk.goTo(w.pal.walk, 2) > 0) return;
+      if (w.walk.face(toward(w, w.pal.walk)) < 0.2 || t > 9) { asked = t; e.say = 'bark'; }
+      return;
+    }
+    playBow(w, p, smooth(0, 0.3, t - asked) * (1 - smooth(0.9, 1.2, t - asked)));
+    if (t > asked + 1.2) { if (!w.pal.free) return 'stand'; rounds = 0; w.pal.send('tag'); return 'flee'; }
+  },
+  enter() { asked = -1; },
+};
+let asked = -1, rounds = 0, spotAt: Pt = { x: 0, z: 0 }, hurry = 0;
+/** 追的那隻。碰到就換牠跑 */
+const tag: State = {
+  name: 'tag',
+  update(w, _p, e, t) {
+    const c = called(w); if (c) return c;
+    if (t > 0.2 && !palIn(w, 'flee')) return 'stand';
+    if (w.sit > 0.1) return;
+    const o = w.pal!.walk; e.wag = 0.3; e.look = 0;
+    if (t > 8) { w.pal!.send('stand'); return 'stand'; }
+    if (t > 1.5 && dist(w.walk, o) < 1.15) { rounds++; e.say = rounds % 2 ? 'growl' : 'bark'; if (rounds >= CONFIG.pal.rounds) { w.pal!.send('stand'); return 'stand'; } w.pal!.send('tag'); return 'flee'; }
+    w.walk.goTo(o, CONFIG.move.run * CONFIG.pal.tag);
+  },
+};
+/** 跑的那隻：一直找離對方遠的地方 */
+const flee: State = {
+  name: 'flee', enter() { hurry = 0; },
+  update(w, _p, e, t) {
+    const c = called(w); if (c) return c;
+    if (t > 0.2 && !palIn(w, 'tag')) return 'stand';
+    if (w.sit > 0.1) return;
+    e.wag = 0.3; e.look = 0;
+    if ((hurry -= w.dt) <= 0) {
+      let best = -1e9;
+      for (let i = 0; i < 10; i++) {
+        const a = Math.random() * 6.28, d = 2.5 + Math.random() * 3, q = nearestFree({ x: clamp(w.walk.x + Math.sin(a) * d, -7, 7), z: clamp(w.walk.z + Math.cos(a) * d, -3.5, 6) });
+        const s = dist(q, w.pal!.walk) + Math.cos(a - w.walk.yaw) * 1.5; if (s > best) { best = s; spotAt = q; }
+      }
+      hurry = 1.6;
+    }
+    if (w.walk.goTo(spotAt, CONFIG.move.run * CONFIG.pal.flee) < 0.6) hurry = 0;
+  },
+};
+/** 走過去聞聞對方 */
+const greet: State = {
+  name: 'greet', idle: true, enter() { met = -1; },
+  update(w, p, e, t) {
+    const c = called(w); if (c) return c;
+    if (!w.pal) return 'stand';
+    const o = w.pal.walk; e.wag = 0.45; e.look = 0;
+    if (met < 0) {
+      const a = toward(w, o), at = { x: o.x - Math.sin(a) * 1.5, z: o.z - Math.cos(a) * 1.5 };
+      if (dist(w.walk, o) > 1.6 && t < 9 && w.walk.goTo(at, 1.5) > 0) return;
+      if (w.walk.face(toward(w, o)) < 0.15 || t > 10) { met = t; if (w.pal.free) w.pal.send('meet'); }
+      return;
+    }
+    const k = smooth(0, 0.5, t - met) * (1 - smooth(2.4, 3, t - met));
+    p.neckP = 0.2 * k; p.z = 0.1 * k; p.headP = Math.sin(t * 14) * 0.02 * k; p.headR = Math.sin(t * 1.8) * 0.18 * k;
+    if (t > met + 3) return w.pal.free && Math.random() < 0.5 ? 'invite' : 'stand';
+  },
+};
+let met = -1;
+/** 被聞的那隻：轉過去看牠 */
+const meet: State = {
+  name: 'meet', idle: true,
+  update(w, p, e, t) {
+    const c = called(w); if (c) return c;
+    if (!w.pal || t > 3) return 'stand';
+    e.look = 0; e.wag = 0.5; if (w.sit < 0.1) w.walk.face(toward(w, w.pal.walk));
+    p.neckP = 0.12; p.headR = -Math.sin(t * 1.8) * 0.18;
+  },
+};
+
+return [stand, pet, shake, nope, pee, bark, howl, paw, spin, stretch, dine, eat, invite, tag, flee, greet, meet, wander, sniff, come, watch, chase, pick, carry, drop, halt];
+}

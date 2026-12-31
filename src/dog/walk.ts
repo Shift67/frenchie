@@ -19,6 +19,9 @@ export class Walker {
   phase = 0;
   feet = {} as Record<Leg, Foot>;
   home = Object.fromEntries(LEGS.map((k) => [k, { x: 0, y: 0, z: 0, pitch: 0 }])) as Record<Leg, Home>;
+  /** 院子裡別隻狗，會互相讓開 */
+  others: Walker[] = [];
+  private lift = Object.fromEntries(LEGS.map((k) => [k, { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 }])) as Record<Leg, { x: number; y: number; z: number; tx: number; ty: number; tz: number }>;
   /** 剛踩到地的腳有幾隻，聲音用完會歸零 */
   landed = 0;
   /** 四隻腳都踩定了 */
@@ -30,11 +33,15 @@ export class Walker {
 
   constructor() { for (const k of LEGS) { const [x, z] = this.spot(k, this.yaw); this.feet[k] = { x, z, y: groundAt(x, z), down: true, fx: x, fz: z, fy: 0, pitch: 0 }; } }
 
+  put(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.speed = 0; for (const k of LEGS) { const [a, b] = this.spot(k, yaw); Object.assign(this.feet[k], { x: a, z: b, y: groundAt(a, b), down: true }); } }
   /** 這隻腳現在該踩的地方 */
   private spot(k: Leg, yaw: number, ox = 0, oz = 0): [number, number] {
     const r = rest(`${k}Ft`), h = this.home[k], reachOut = k[0] === 'h' ? 0.2 * smooth(0.8, 2.2, this.speed) : 0, a = (r.x + h.x) * K, b = (r.z + h.z + reachOut) * K, c = Math.cos(yaw), s = Math.sin(yaw);
     return [this.x + ox + a * c + b * s, this.z + oz - a * s + b * c];
   }
+
+  /** 這一格把某隻腳抬到別的地方（狗自己的座標，還沒縮小）。沒叫就會放回去 */
+  raise(k: Leg, x: number, y: number, z: number) { const l = this.lift[k]; l.tx = x; l.ty = y; l.tz = z; }
 
   // 狀態每格呼叫其中一個；都沒叫就是停下來
   stop() { this.want.speed = 0; this.want.dir = null; this.goal = null; }
@@ -67,6 +74,11 @@ export class Walker {
     for (let i = 0; i < 3; i++) {
       const c = clearance(this.x, this.z, 0.5, 0.3); if (c.d < 0) { this.x -= c.nx * c.d; this.z -= c.nz * c.d; }
       const f = clearance(this.x + Math.sin(this.yaw) * 0.68, this.z + Math.cos(this.yaw) * 0.68, 0.1, 0.02, -0.45); if (f.d < 0) { this.x -= f.nx * f.d * 0.7; this.z -= f.nz * f.d * 0.7; }
+    }
+    // 兩隻狗不能疊在一起：身體前後各當一個圓，撞到就往旁邊讓
+    for (const o of this.others) for (const a of [-0.3, 0.42]) for (const b of [-0.3, 0.42]) {
+      const dx = this.x + Math.sin(this.yaw) * a - o.x - Math.sin(o.yaw) * b, dz = this.z + Math.cos(this.yaw) * a - o.z - Math.cos(o.yaw) * b, l = Math.hypot(dx, dz) || 1e-3, gap = 0.6 - l;
+      if (gap > 0) { const k = Math.min(gap, 1.6 * dt); this.x += (dx / l) * k - (dz / l) * k * 0.4; this.z += (dz / l) * k + (dx / l) * k * 0.4; }
     }
     const stuck = w.dir !== null && w.speed > 0 && Math.abs(e) < 0.5 && Math.hypot(this.x - wasX, this.z - wasZ) < 0.12 * dt;
     this.stall = stuck ? this.stall + dt : Math.max(0, this.stall - dt * 0.5);
@@ -101,12 +113,13 @@ export class Walker {
   resetHome() { for (const k of LEGS) Object.assign(this.home[k], { x: 0, y: 0, z: 0, pitch: 0 }); }
 
   /** 把世界座標的腳換成骨架要的位移 */
-  pose(rig: Rig) {
-    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+  pose(rig: Rig, dt: number) {
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), m = chase(11, dt);
     for (const k of LEGS) {
+      const l = this.lift[k]; l.x += (l.tx - l.x) * m; l.y += (l.ty - l.y) * m; l.z += (l.tz - l.z) * m; l.tx = l.ty = l.tz = 0;
       const f = this.feet[k], r = rest(`${k}Ft`), dx = (f.x - this.x) / K, dz = (f.z - this.z) / K;
-      rig.feet[k].set(dx * c - dz * s - r.x, f.y / K + this.home[k].y, dx * s + dz * c - r.z);
-      rig.footPitch[k] = f.pitch;
+      rig.feet[k].set(dx * c - dz * s - r.x + l.x, f.y / K + this.home[k].y + l.y, dx * s + dz * c - r.z + l.z);
+      rig.footPitch[k] = f.pitch + Math.min(0.9, l.y * 0.8);
     }
   }
 }

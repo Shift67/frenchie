@@ -36,9 +36,12 @@ export class YardLight {
     this.still.traverse((o) => { o.castShadow = false; });
     this.baked = true;
   }
-  follow(p: THREE.Vector3) {
+  /** reach 是影子要包到多遠，兩隻狗離得遠就要大一點 */
+  follow(p: { x: number; z: number }, reach = 2) {
     if (!this.baked) return;
-    this.spot.target.position.copy(p);
-    this.spot.position.copy(p).addScaledVector(SUN_DIR, 0.6);
+    const c = this.spot.shadow.camera;
+    if (Math.abs(c.right - reach) > 0.15) { c.left = c.bottom = -reach; c.right = c.top = reach; c.updateProjectionMatrix(); }
+    this.spot.target.position.set(p.x, 0, p.z);
+    this.spot.position.set(p.x, 0, p.z).addScaledVector(SUN_DIR, 0.6);
   }
 }

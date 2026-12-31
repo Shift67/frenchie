@@ -6,6 +6,13 @@ import type { Dog } from '../dog';
 import { run } from '../face/store';
 
 export const SLOTS = [
+  { id: 'bark', name: '汪汪叫', tip: '叫一聲就好' },
+  { id: 'howl', name: '嚎叫', tip: '兩三秒' },
+  { id: 'whine', name: '撒嬌', tip: '等你丟球時' },
+  { id: 'growl', name: '低吼', tip: '玩追逐時' },
+  { id: 'eat', name: '吃東西', tip: '咬一口就好' },
+  { id: 'pee', name: '尿尿', tip: '兩三秒' },
+  { id: 'snore', name: '打呼', tip: '錄幾秒，會重複播' },
   { id: 'step', name: '腳步', tip: '踩一下就好' },
   { id: 'pant', name: '喘氣', tip: '錄幾秒，會重複播' },
   { id: 'bounce', name: '球彈地', tip: '彈一下就好' },
@@ -16,7 +23,7 @@ export const SLOTS = [
 export type SlotId = (typeof SLOTS)[number]['id'];
 
 /** 一次播完的音最長幾秒，超過就淡出 */
-const LONGEST: Record<string, number> = { step: 0.45, bounce: 1, bell: 1.4, shake: 2 };
+const LONGEST: Record<string, number> = { step: 0.45, bounce: 1, bell: 1.4, shake: 2, bark: 1.2, howl: 4, whine: 2.5, growl: 2, eat: 0.6, pee: 2.6 };
 const MAX_BYTES = 20e6;
 const key = (id: SlotId) => `sound:${id}`;
 
@@ -25,7 +32,7 @@ export class Sounds {
   private raw = new Map<SlotId, ArrayBuffer>();
   private clips = new Map<SlotId, AudioBuffer>();
   private loops = new Map<SlotId, { gain: GainNode; src: AudioBufferSourceNode }>();
-  private bellWait = 0; private test: AudioBufferSourceNode | null = null;
+  private bellWait = 0; private whineWait = 6; private test: AudioBufferSourceNode | null = null;
   constructor(public on: boolean) {
     // 瀏覽器規定要先碰過畫面才能出聲
     for (const n of ['pointerup', 'keydown']) addEventListener(n, () => { if (this.on) void this.wake(); }, true);
@@ -65,7 +72,7 @@ export class Sounds {
   }
 
   /** 匯入一個檔案。成功回傳 null，失敗回傳給玩家看的話 */
-  async put(id: SlotId, file: File): Promise<string | null> {
+  async put(id: SlotId, file: Blob): Promise<string | null> {
     if (file.size > MAX_BYTES) return '檔案太大，剪短一點再匯入。';
     await this.wake();
     if (!this.ctx) return '這個瀏覽器不能播聲音。';
@@ -85,6 +92,9 @@ export class Sounds {
     try { this.test?.stop(); } catch { /* 已經停了 */ }
     this.test = this.play(id, 1, 1, 4, true);
   }
+
+  /** 錄音時把遊戲的聲音關掉，才不會錄進去 */
+  hush(on: boolean) { if (this.ctx) this.out.gain.value = on ? 0 : CONFIG.sound.volume; }
 
   private play(id: SlotId, gain: number, rate = 1, longest = LONGEST[id] ?? 2, force = false) {
     const c = this.ctx, b = this.clips.get(id);
@@ -111,15 +121,21 @@ export class Sounds {
   pause(off: boolean) { if (this.ctx) void (off ? this.ctx.suspend() : this.on ? this.ctx.resume() : null)?.catch(() => {}); }
 
   /** 每格看狗和球發生了什麼 */
-  update(dt: number, dog: Dog, ball: Ball) {
-    const { walk, machine } = dog, V = CONFIG.sound, vary = 0.92 + Math.random() * 0.16;
-    if (walk.landed) { this.play('step', V.step * clamp(0.35 + walk.speed * 0.2, 0, 1), vary); walk.landed = 0; }
-    if (ball.knock > 0.9) this.play('bounce', V.bounce * clamp(ball.knock / 7, 0.12, 1), vary);
+  update(dt: number, dogs: Dog[], ball: Ball) {
+    const V = CONFIG.sound; let pant = 0, sniff = 0, snore = 0, jingle = 0;
+    for (const dog of dogs) {
+      const { walk, machine } = dog, vary = (dog.female ? 1.12 : 1) * (0.94 + Math.random() * 0.12); // 母狗的聲音高一點
+      if (walk.landed) { this.play('step', V.step * clamp(0.35 + walk.speed * 0.2, 0, 1), vary); walk.landed = 0; }
+      for (const s of dog.said) this.play(s as SlotId, V[s as SlotId] ?? 0.6, vary);
+      dog.said.length = 0;
+      jingle = Math.max(jingle, dog.jingle); pant = Math.max(pant, dog.tired); snore = Math.max(snore, dog.lying.sleepy);
+      if (machine.current.name === 'sniff') sniff = 1;
+    }
+    if (ball.knock > 0.9) this.play('bounce', V.bounce * clamp(ball.knock / 7, 0.12, 1), 0.94 + Math.random() * 0.12);
     ball.knock = 0;
     this.bellWait -= dt;
-    if (dog.jingle > 1.6 && this.bellWait < 0) { this.play('bell', V.bell * clamp(dog.jingle / 6, 0.2, 1), vary); this.bellWait = 0.28; }
-    if (machine.current.name === 'shake' && machine.t - dt <= 0.12 && machine.t > 0.12) this.play('shake', V.shake);
-    this.loop('pant', V.pant * clamp(dog.tired * 1.3, 0, 1));
-    this.loop('sniff', machine.current.name === 'sniff' ? V.sniff : 0);
+    if (jingle > 1.6 && this.bellWait < 0) { this.play('bell', V.bell * clamp(jingle / 6, 0.2, 1), 0.95 + Math.random() * 0.1); this.bellWait = 0.28; }
+    if (ball.hold === 'hand') { if ((this.whineWait -= dt) < 0) { this.play('whine', V.whine); this.whineWait = 7 + Math.random() * 6; } } else this.whineWait = 5;
+    this.loop('pant', V.pant * clamp(pant * 1.3, 0, 1)); this.loop('sniff', V.sniff * sniff); this.loop('snore', snore > 0.6 ? V.snore : 0);
   }
 }
