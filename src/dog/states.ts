@@ -12,7 +12,7 @@ export const ACTIONS: { id: string; name: string; pose: 'stand' | 'sit' | 'any';
   { id: 'shake', name: '大力搖頭', pose: 'any' }, { id: 'nope', name: '小力搖頭', pose: 'any' },
   { id: 'poop', name: '拉屎', pose: 'stand' }, { id: 'pee', name: '尿尿', pose: 'stand' }, { id: 'bark', name: '叫一聲', pose: 'any' }, { id: 'howl', name: '嚎叫', pose: 'any' },
   { id: 'paw', name: '握手', pose: 'sit' }, { id: 'spin', name: '轉圈', pose: 'stand' }, { id: 'stretch', name: '伸懶腰', pose: 'stand' },
-  { id: 'invite', name: '你追我跑', pose: 'stand', pair: true },
+  { id: 'mud', name: '玩泥巴', pose: 'stand' }, { id: 'invite', name: '你追我跑', pose: 'stand', pair: true },
 ];
 /** 開始做按鈕叫的動作。空字串是還在換姿勢，再等一下 */
 function begin(w: World): string {
@@ -25,6 +25,7 @@ function begin(w: World): string {
 /** 有命令要做就回傳該換去哪個狀態，空字串是原地等 */
 function duty(w: World): string | void {
   const { cmd, walk, ball } = w;
+  if (cmd.steer) return 'steer';
   if (cmd.act) return begin(w);
   if (cmd.sit) return;
   if (cmd.fetch) { if (ball.hold !== 'mouth') return 'watch'; if (ball.owner === walk) return 'carry'; cmd.fetch = false; } // 被別隻先咬走了
@@ -59,7 +60,7 @@ export function createStates(): State[] {
 let bored = 6, last = '';
 /** 閒下來要做什麼，不會連續做同一件 */
 function idea(w: World) {
-  const I = CONFIG.idle, list = (w.sit > 0.05 ? [['shake', I.shake]] : [['wander', I.wander], ['sniff', I.sniff], ['lie', I.lie], ['shake', I.shake], ['pee', I.pee], ['bark', I.bark], ['stretch', I.stretch], ...(w.pal?.free ? [['invite', I.chasePal], ['greet', I.greet]] : [])]) as [string, number][];
+  const I = CONFIG.idle, list = (w.sit > 0.05 ? [['shake', I.shake]] : [['wander', I.wander], ['sniff', I.sniff], ['lie', I.lie], ['shake', I.shake], ['pee', I.pee], ['bark', I.bark], ['stretch', I.stretch], ['mud', I.mud], ...(w.pal?.free ? [['invite', I.chasePal], ['greet', I.greet]] : [])]) as [string, number][];
   const pool = list.length > 1 ? list.filter(([n]) => n !== last) : list; let r = Math.random() * pool.reduce((s, [, k]) => s + k, 0);
   for (const [n, k] of pool) if ((r -= k) < 0) return (last = n);
 }
@@ -320,6 +321,37 @@ const poo: State = {
   },
 };
 
+/** 玩泥巴：肚子貼地扭來扭去，全身弄髒，要洗澡才會乾淨 */
+const mud: State = {
+  name: 'mud', speed: { roll: 16, twist: 14, side: 14, y: 9, headR: 14 },
+  update(w, p, e, t) {
+    if (stopped(w)) return 'stand';
+    const a = smooth(0, 0.6, t) * (1 - smooth(3.2, 3.8, t)), s = Math.sin(t * 9), c = Math.sin(t * 9 - 1);
+    e.look = 0.4; e.wag = 0.4 * a; if (a > 0.6) e.fx = 'mud';
+    p.y = -0.72 * a; p.pitch = 0.12 * a * c; p.roll = 0.36 * a * s; p.twist = 0.2 * a * c; p.side = 0.22 * a * s; p.neckP = 0.35 * a; p.headR = 0.4 * a * c; p.earL = p.earR = 0.4 * a;
+    for (const k of ['fl', 'hl', 'fr', 'hr'] as const) w.walk.raise(k, (k[1] === 'l' ? 0.22 : -0.22) * a, 0, (k[0] === 'f' ? 0.4 : -0.1) * a);
+    if (t > 3.9) return 'shake';
+  },
+};
+
+/** 搖桿帶著走。推越多跑越快 */
+const steer: State = {
+  name: 'steer',
+  update(w, _p, e) {
+    const c = w.cmd.steer; if (!c) return 'stand';
+    e.look = 0.15; e.wag = 0.25;
+    if (w.ball.hold === 'mouth' && w.ball.owner === w.walk) w.ball.take('free', w.ball.pos, 0.01);
+    if (w.sit > 0.1) return; // 先站起來
+    if (c.push < 0.12) return;
+    w.walk.drive(c.dir, 0.55 + (CONFIG.move.run - 0.55) * Math.min(1, c.push) ** 1.7);
+  },
+};
+/** 出門時聽外面的安排 */
+const script: State = {
+  name: 'script', speed: { headR: 24, roll: 20, headY: 18, earL: 18, earR: 18, pitch: 14 },
+  update(w, p, e, t) { if (!w.cmd.script) return 'stand'; w.cmd.script(w, p, e, t); },
+};
+
 /** 叫：頭往上一頂一頂，前面跟著彈起來 */
 const bark: State = {
   name: 'bark', sit: true, speed: { headP: 26, neckP: 26, y: 22, pitch: 22, headUp: 24, squash: 26, earL: 20, earR: 20 },
@@ -410,7 +442,7 @@ const eat: State = {
     const { cmd } = w, f = cmd.food;
     if (cmd.act || cmd.sit || cmd.fetch || !f || f.left <= 0) { if (f?.kind.taste === 'gnaw') cmd.lie = false; return 'stand'; }
     e.look = 0;
-    if (f.kind.hate && f.kind.hate === (w.female ? 'female' : 'male')) {
+    if (!cmd.all && f.kind.hate && f.kind.hate === (w.female ? 'female' : 'male')) {
       bow(p, 0.85 * smooth(0, 0.4, t) * (1 - smooth(1.5, 1.8, t))); p.headP += Math.sin(t * 15) * 0.02;
       if (t > 1.9) { f.no.add(f.eater!); f.eater = null; f.refusedAt = f.age; cmd.food = null; cmd.act = 'nope'; return 'stand'; }
       return;
@@ -516,5 +548,5 @@ const meet: State = {
   },
 };
 
-return [stand, pet, shake, nope, pee, poo, bark, howl, paw, spin, stretch, dine, eat, invite, tag, flee, greet, meet, wander, sniff, come, watch, chase, pick, carry, drop, halt];
+return [stand, pet, shake, nope, pee, poo, mud, steer, script, bark, howl, paw, spin, stretch, dine, eat, invite, tag, flee, greet, meet, wander, sniff, come, watch, chase, pick, carry, drop, halt];
 }

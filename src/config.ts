@@ -45,7 +45,7 @@ export const CONFIG = {
     /** 沒事做幾秒後自己找事做（最短、最長）。調高更乖乖站著；調低停不下來 */
     wait: [5, 10] as [number, number],
     /** 閒下來做哪件事的機會，跟其他項比大小。調高更常做；0 就是不做 */
-    wander: 4, sniff: 4, lie: 2, shake: 1.5, pee: 0.7, bark: 0.8, stretch: 1,
+    wander: 4, sniff: 4, lie: 2, shake: 1.5, mud: 0.25, pee: 0.7, bark: 0.8, stretch: 1,
     /** 有第二隻狗時：找牠追著跑、走過去聞牠的機會 */
     chasePal: 5, greet: 3,
     /** 閒晃走多快（公尺／秒）。調高像在趕路；調低像在散步 */
@@ -113,6 +113,15 @@ export const CONFIG = {
     rounds: 3,
     /** 追的和跑的速度，跟追球速度的比例。tag 要比 flee 大才追得到，差越多越快被抓到 */
     tag: 0.86, flee: 0.7,
+  },
+
+  course: {
+    /** 障礙賽跑多快（公尺／秒）。調高更刺激但轉彎容易衝過頭；調低比較慢 */
+    speed: 4,
+    /** 離桿子中間多遠還算跳得過（公尺，最多 1）。調高更容易；調低要對得更準 */
+    offCentre: 0.5,
+    /** 斜著跳幾度以內不會掉桿。調高更容易；調低要更正 */
+    offAngle: 32,
   },
 
   sound: {

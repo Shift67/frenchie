@@ -21,6 +21,10 @@ export class Walker {
   home = Object.fromEntries(LEGS.map((k) => [k, { x: 0, y: 0, z: 0, pitch: 0 }])) as Record<Leg, Home>;
   /** 院子裡別隻狗，會互相讓開 */
   others: Walker[] = [];
+  /** 出門時（屋裡、比賽場）地面不是院子的，也不用避開院子的東西 */
+  ground: (x: number, z: number) => number = groundAt; free = false;
+  /** 身體站多高（台階、浴缸），hop 是跳起來離地多高 */
+  h = 0; hop = 0;
   private lift = Object.fromEntries(LEGS.map((k) => [k, { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 }])) as Record<Leg, { x: number; y: number; z: number; tx: number; ty: number; tz: number }>;
   /** 剛踩到地的腳有幾隻，聲音用完會歸零 */
   landed = 0;
@@ -33,7 +37,7 @@ export class Walker {
 
   constructor() { for (const k of LEGS) { const [x, z] = this.spot(k, this.yaw); this.feet[k] = { x, z, y: groundAt(x, z), down: true, fx: x, fz: z, fy: 0, pitch: 0 }; } }
 
-  put(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.speed = 0; for (const k of LEGS) { const [a, b] = this.spot(k, yaw); Object.assign(this.feet[k], { x: a, z: b, y: groundAt(a, b), down: true }); } }
+  put(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.speed = 0; for (const k of LEGS) { const [a, b] = this.spot(k, yaw); Object.assign(this.feet[k], { x: a, z: b, y: this.ground(a, b), down: true }); } this.h = this.free ? this.ground(x, z) : 0; this.hop = 0; this.stall = 0; }
   /** 這隻腳現在該踩的地方 */
   private spot(k: Leg, yaw: number, ox = 0, oz = 0): [number, number] {
     const r = rest(`${k}Ft`), h = this.home[k], reachOut = k[0] === 'h' ? 0.2 * smooth(0.8, 2.2, this.speed) : 0, a = (r.x + h.x) * K, b = (r.z + h.z + reachOut) * K, c = Math.cos(yaw), s = Math.sin(yaw);
@@ -47,6 +51,10 @@ export class Walker {
   stop() { this.want.speed = 0; this.want.dir = null; this.goal = null; }
   /** 原地轉向某個角度，回傳還差多少 */
   face(dir: number) { this.stop(); this.want.dir = dir; return Math.abs(wrap(dir - this.yaw)); }
+  /** 不繞路，直接往一個方向走。搖桿和比賽用 */
+  drive(dir: number, speed: number) { this.stop(); this.stall = 0; this.want.dir = dir; this.want.speed = speed; }
+  /** 被頂住了，重新找路 */
+  retry() { this.stall = 0; this.path = []; }
   /** 繞過障礙走到那裡，回傳還有多遠 */
   goTo(p: Pt, speed: number) {
     if (!this.goal || this.age > 0.4 || Math.hypot(p.x - this.goal.x, p.z - this.goal.z) > 0.25 || !this.path.length) { this.path = findPath(this, p); this.goal = { ...p }; this.age = 0; }
@@ -71,17 +79,18 @@ export class Walker {
     this.x += Math.sin(this.yaw) * this.speed * dt; this.z += Math.cos(this.yaw) * this.speed * dt;
     const wasX = this.x - Math.sin(this.yaw) * this.speed * dt, wasZ = this.z - Math.cos(this.yaw) * this.speed * dt;
     // 保險：身體和鼻子都不能進到東西裡面（頭可以伸進花圃）
-    for (let i = 0; i < 3; i++) {
+    this.h += ((this.free ? this.ground(this.x, this.z) : 0) - this.h) * chase(12, dt);
+    for (let i = 0; i < 3 && !this.free; i++) {
       const c = clearance(this.x, this.z, 0.5, 0.3); if (c.d < 0) { this.x -= c.nx * c.d; this.z -= c.nz * c.d; }
       const f = clearance(this.x + Math.sin(this.yaw) * 0.68, this.z + Math.cos(this.yaw) * 0.68, 0.1, 0.02, -0.45); if (f.d < 0) { this.x -= f.nx * f.d * 0.7; this.z -= f.nz * f.d * 0.7; }
     }
     // 兩隻狗不能疊在一起：身體前後各當一個圓，撞到就往旁邊讓
-    for (const o of this.others) for (const a of [-0.3, 0.42]) for (const b of [-0.3, 0.42]) {
+    if (!this.free) for (const o of this.others) for (const a of [-0.3, 0.42]) for (const b of [-0.3, 0.42]) {
       const dx = this.x + Math.sin(this.yaw) * a - o.x - Math.sin(o.yaw) * b, dz = this.z + Math.cos(this.yaw) * a - o.z - Math.cos(o.yaw) * b, l = Math.hypot(dx, dz) || 1e-3, gap = 0.6 - l;
       if (gap > 0) { const k = Math.min(gap, 1.6 * dt); this.x += (dx / l) * k - (dz / l) * k * 0.4; this.z += (dz / l) * k + (dx / l) * k * 0.4; }
     }
     const stuck = w.dir !== null && w.speed > 0 && Math.abs(e) < 0.5 && Math.hypot(this.x - wasX, this.z - wasZ) < 0.12 * dt;
-    this.stall = stuck ? this.stall + dt : Math.max(0, this.stall - dt * 0.5);
+    this.stall = stuck ? Math.min(1, this.stall + dt) : Math.max(0, this.stall - dt * 0.5);
     this.step(dt);
   }
 
@@ -100,10 +109,10 @@ export class Walker {
       if (!f.down) {
         const s = p < duty ? 1 : (p - duty) / (1 - duty), left = (1 - s) * (1 - duty) * period + (duty * period) / 2;
         const [tx, tz] = this.spot(k, this.yaw + this.yawRate * left, vx * left, vz * left);
-        if (p < duty) { f.x = tx; f.z = tz; f.y = groundAt(tx, tz); f.down = true; f.pitch = h.pitch; this.landed++; continue; }
+        if (p < duty) { f.x = tx; f.z = tz; f.y = this.ground(tx, tz); f.down = true; f.pitch = h.pitch; this.landed++; continue; }
         const q = smooth(0, 1, s), lift = lerp(lerp(0.06, 0.1, trot), 0.15, run) * smooth(0, 0.5, v + err * 4);
         f.x = lerp(f.fx, tx, q); f.z = lerp(f.fz, tz, q);
-        f.y = lerp(f.fy, groundAt(tx, tz), q) + Math.sin(Math.PI * s) * lift;
+        f.y = lerp(f.fy, this.ground(tx, tz), q) + Math.sin(Math.PI * s) * lift;
         f.pitch = h.pitch * q + Math.sin(Math.PI * Math.min(1, s * 1.35)) * 0.75 * smooth(0.1, 0.8, v);
       }
     }
@@ -118,7 +127,7 @@ export class Walker {
     for (const k of LEGS) {
       const l = this.lift[k]; l.x += (l.tx - l.x) * m; l.y += (l.ty - l.y) * m; l.z += (l.tz - l.z) * m; l.tx = l.ty = l.tz = 0;
       const f = this.feet[k], r = rest(`${k}Ft`), dx = (f.x - this.x) / K, dz = (f.z - this.z) / K;
-      rig.feet[k].set(dx * c - dz * s - r.x + l.x, f.y / K + this.home[k].y + l.y, dx * s + dz * c - r.z + l.z);
+      rig.feet[k].set(dx * c - dz * s - r.x + l.x, (f.y - this.h) / K + this.home[k].y + l.y, dx * s + dz * c - r.z + l.z);
       rig.footPitch[k] = f.pitch + Math.min(0.9, l.y * 0.8);
     }
   }

@@ -41,6 +41,7 @@ npm run build    # 檢查型別、更新 CHANGELOG.md、建置
 | `src/yard/` | 院子和光線 |
 | `src/ball/` | 球的物理、丟球模式 |
 | `src/food/` | 食物的樣子、誰去吃 |
+| `src/trip/` | 出門：浴室、障礙賽場 |
 | `src/fx/` | 碎屑、水滴、草地濕掉 |
 | `src/audio/` | 聲音的錄音、匯入、存檔、播放時機 |
 | `src/camera/` | 鏡頭 |

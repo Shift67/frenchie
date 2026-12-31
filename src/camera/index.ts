@@ -11,6 +11,8 @@ export class OrbitCam {
   private play = false; private before = 1;
   private aim = new THREE.Vector3(); private pull = 0; private want = new THREE.Vector3(); private look = new THREE.Vector3();
   private follow = new THREE.Vector3(0, 0, 1);
+  /** 用搖桿時跟緊一點，狗才不會跑出畫面 */
+  tight = false; private grip = 4;
   readonly target = new THREE.Vector3();
   private dir = new THREE.Vector3(); private hit = new THREE.Vector3(); private ray = new THREE.Ray();
 
@@ -31,6 +33,8 @@ export class OrbitCam {
     this.to.pitch = 0.1; this.to.zoom = 0.85;
     if (now) { this.yaw = this.to.yaw; this.pitch = this.to.pitch; this.zoom = this.to.zoom; }
   }
+  /** 慢慢轉到指定的角度 */
+  toward(yaw: number, pitch: number, zoom: number) { this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw)); this.to = { yaw, pitch, zoom }; }
   /** 丟球模式：鏡頭留在你站的地方，拉遠一點 */
   setPlay(on: boolean) {
     if (on === this.play) return;
@@ -44,7 +48,7 @@ export class OrbitCam {
   update(dt: number, center: { x: number; z: number }, watch: THREE.Vector3[] = []) {
     const k = chase(C.follow, dt);
     this.yaw += (this.to.yaw - this.yaw) * k; this.pitch += (this.to.pitch - this.pitch) * k; this.zoom += (this.to.zoom - this.zoom) * k;
-    this.follow.lerp(this.want.set(center.x, 0, center.z), chase(4, dt));
+    this.follow.lerp(this.want.set(center.x, 0, center.z), chase((this.grip += ((this.tight ? 26 : 4) - this.grip) * chase(5, dt)), dt));
     // 拉遠時慢慢改看整個院子
     const far = this.play ? 0 : smooth(1.3, 2.9, this.zoom), t = this.target;
     t.set(lerp(this.follow.x, 0, far), lerp(0.95, 0.5, far), lerp(this.follow.z, -1.6, far));

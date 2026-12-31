@@ -42,6 +42,12 @@ export interface Command {
   lie: boolean; stay: boolean;
   /** 按鈕叫的動作，開始做就會清掉 */
   act: string | null;
+  /** 搖桿：往哪個方向、推多少（0 到 1） */
+  steer: { dir: number; push: number } | null;
+  /** 把地上的食物全部吃完，連不愛吃的也吃 */
+  all: boolean;
+  /** 出門時由外面決定牠做什麼 */
+  script: ((w: World, p: Pose, e: Extra, t: number) => void) | null;
   /** 分到的食物 */
   food: Food | null;
   /** 球在外面，要去撿回來 */
@@ -63,7 +69,7 @@ export interface Touch {
 }
 /** 搖屁股和抖動是疊在姿勢上面的，狀態只給強度 */
 export interface Extra { wag: number; look: number; breath: number; /** 改成看球 */ ball: boolean;
-  /** 這一格要發出的聲音、要噴的東西 */ say?: string; fx?: 'pee' | 'crumb' | 'poop' }
+  /** 這一格要發出的聲音、要噴的東西 */ say?: string; fx?: 'pee' | 'crumb' | 'poop' | 'mud' }
 
 export interface State {
   name: string;

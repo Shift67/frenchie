@@ -11,7 +11,7 @@ export class Fx {
   private pools: { mesh: THREE.Mesh; age: number; size: number }[] = []; private pool = 0;
   constructor(scene: THREE.Scene) {
     this.mesh.frustumCulled = false; for (let i = 0; i < MAX; i++) { this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0)); this.mesh.setColorAt(i, this.c); }
-    scene.add(this.mesh);
+    this.mesh.userData.keep = true; scene.add(this.mesh);
     for (let i = 0; i < 6; i++) {
       const p = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ color: '#4d5a1c', transparent: true, opacity: 0, depthWrite: false }));
       p.rotation.x = -Math.PI / 2; p.visible = false; scene.add(p); this.pools.push({ mesh: p, age: 0, size: 0 });

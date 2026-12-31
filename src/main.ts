@@ -27,13 +27,13 @@ async function start() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   } catch (e) { console.warn(e); fail('這個瀏覽器不能顯示 3D 畫面。更新瀏覽器，或換一台裝置再試。'); return; }
 
-  const [{ YardLight }, { Yard }, { Dog }, { Ball }, { OrbitCam }, { Input }, { Play }, { PhotoFlow }, { sampleFace }, store, { Sounds }, { soundPanel }, { headPanel }, { Fx }, { Meals }, { FOODS, portraits, shoot }, { ACTIONS }, { HOUND, createHound }, { COATS, createEarGeometry, furMaterial }] = await Promise.all([
-    import('./yard/light'), import('./yard'), import('./dog'), import('./ball/ball'), import('./camera'), import('./ui/input'), import('./ball/play'), import('./ui/photo'), import('./face/sample'), import('./face/store'), import('./audio'), import('./ui/sounds'), import('./ui/heads'), import('./fx'), import('./food'), import('./food/models'), import('./dog/states'), import('./dog/hound'), import('./dog/body'),
+  const [{ YardLight }, { Yard }, { Dog }, { Ball }, { OrbitCam }, { Input }, { Play }, { PhotoFlow }, { sampleFace }, store, { Sounds }, { soundPanel }, { headPanel }, { Fx }, { Meals }, { FOODS, portraits, shoot }, { ACTIONS }, { HOUND, createHound }, { COATS, createEarGeometry, furMaterial }, { Stick }, { Outing }, { Bath }, { Race }] = await Promise.all([
+    import('./yard/light'), import('./yard'), import('./dog'), import('./ball/ball'), import('./camera'), import('./ui/input'), import('./ball/play'), import('./ui/photo'), import('./face/sample'), import('./face/store'), import('./audio'), import('./ui/sounds'), import('./ui/heads'), import('./fx'), import('./food'), import('./food/models'), import('./dog/states'), import('./dog/hound'), import('./dog/body'), import('./ui/stick'), import('./trip'), import('./trip/bath'), import('./trip/race'),
   ]);
 
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  const scene = new THREE.Scene(), yard = new Yard(scene), ball = new Ball(scene), fx = new Fx(scene), dog = new Dog(scene, ball, fx), light = new YardLight(scene, yard.root), orbit = new OrbitCam(yard.houseBox);
+  const scene = new THREE.Scene(), yard = new Yard(scene), ball = new Ball(scene), fx = new Fx(scene), dog = new Dog(scene, ball, fx), light = new YardLight(scene), orbit = new OrbitCam(yard.houseBox);
   const settings = store.loadSettings();
   dog.setHeadSize(settings.headSize);
   // 頭：先把舊版存的那顆搬進庫存
@@ -63,38 +63,57 @@ async function start() {
   new ResizeObserver(fit).observe(canvas);
 
   // 下面的按鈕：動作一排、食物一排、主要按鈕一排
-  const play = new Play(canvas, () => dogs, ball, orbit), hint = $('hint'), toss = $('b-ball'), feed = $('b-food'), acts = $('acts'), foods = $('foods');
+  const play = new Play(canvas, () => dogs, ball, orbit), hint = $('hint'), toss = $('b-ball'), acts = $('acts'), foods = $('foods'), games = $('games');
   let thrown = false;
+  // 第一次玩的提示：先摸頭，再教搖桿。教過就不再出現
+  let taught = false; try { taught = !!localStorage.getItem('frenchie:tips'); } catch { /* 無痕模式 */ }
+  const tips = ['摸摸牠的頭', '按住畫面左下角，可以帶牠走'];
   const chip = (text: string, f: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn chip'; b.textContent = text; b.onclick = f; return b; };
-  const whom = chip('兩隻', () => { who = who === 'all' ? 0 : who === 0 ? 1 : 'all'; refresh(); }); whom.id = 'b-who'; whom.hidden = true;
+  // 有兩隻時，左上角選叫誰
+  const whom = $('who'), names = [['all', '兩隻'], [0, '公狗'], [1, '母狗']] as const;
+  for (const [v, t] of names) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.id = `who-${v}`; b.onclick = () => { who = v; refresh(); }; whom.append(b); }
   const sit = chip('坐下', () => play.command('sit', picked())), lie = chip('趴下', () => play.command('lie', picked())); sit.id = 'b-sit'; lie.id = 'b-lie';
   const pairs: HTMLElement[] = [];
   // 拉屎要先吃過東西；地上有屎才會冒出吃屎
   const poo = chip('拉屎', () => { const full = picked().filter((d) => d.belly.length); if (full.length) play.command('poop', full); else toast('肚子空空的，先餵牠吃東西。'); }); poo.id = 'b-poop'; poo.classList.add('gold');
   const eatPoo = $('b-eat-poop'); eatPoo.onclick = () => { const p = picked(); play.command('up', p); meals.feast(p); };
-  const checkPoo = () => { poo.classList.toggle('empty', !picked().some((d) => d.belly.length)); eatPoo.hidden = !meals.piles.length; };
-  acts.append(whom, poo, sit, lie, ...ACTIONS.filter((a) => a.id !== 'poop').map((a) => { const b = chip(a.name, () => play.command(a.id, a.pair ? [picked()[0]] : picked())); b.dataset.act = a.id; if (a.pair) { b.hidden = true; pairs.push(b); } return b; }));
+  const checkPoo = () => { poo.classList.toggle('empty', !picked().some((d) => d.belly.length)); eatPoo.hidden = !meals.piles.length; eatAll.hidden = !meals.leftovers; };
+  // 地上有食物就能叫牠放下手邊的事去吃光
+  const eatAll = $('b-eat-all'); eatAll.onclick = () => { const p = picked(); if (play.on) play.toggle(); play.command('up', p); meals.finish(p); };
+  // 出門：洗澡、障礙賽。第一次去才蓋場景
+  let bath: InstanceType<typeof Bath> | null = null, race: InstanceType<typeof Race> | null = null;
+  const travel = (stage: () => Parameters<InstanceType<typeof Outing>['go']>[0], d: D, walk: boolean) => { if (outing.busy) return; if (play.on) play.toggle(); play.command('up', dogs); meals.release(d); if (ball.hold === 'mouth' && ball.owner === d.walk) ball.take('free', ball.pos, 0.01); try { outing.go(stage(), d, walk); } catch (e) { console.error(e); toast('打不開，重新整理再試一次。'); } };
+  const wash = chip('洗澡', () => { const p = picked(); travel(() => (bath ??= new Bath(canvas, orbit, fx)), p.reduce((a, b) => (b.dirt.amount > a.dirt.amount + 0.05 ? b : a)), true); }); wash.id = 'b-bath';
+  const compete = chip('障礙賽', () => travel(() => (race ??= new Race(canvas, orbit, fx)), picked()[0], false)); compete.id = 'b-race';
+  const making = (list: typeof ACTIONS) => list.map((a) => { const b = chip(a.name, () => play.command(a.id, a.pair ? [picked()[0]] : picked())); b.dataset.act = a.id; if (a.pair) { b.hidden = true; pairs.push(b); } return b; });
+  const toy = (a: { id: string }) => a.id === 'mud' || a.id === 'invite';
+  acts.append(poo, sit, lie, ...making(ACTIONS.filter((a) => a.id !== 'poop' && !toy(a)))); games.append(compete, wash, ...making(ACTIONS.filter(toy)));
   const refresh = () => {
     const p = picked(); whom.hidden = dogs.length < 2; for (const b of pairs) b.hidden = dogs.length < 2;
-    whom.textContent = who === 'all' ? '叫兩隻' : who === 0 ? '叫公狗' : '叫母狗'; whom.setAttribute('aria-label', `${whom.textContent}，按一下換`);
+    for (const [v] of names) $(`who-${v}`).setAttribute('aria-pressed', String(who === v));
     sit.textContent = p.every((d) => d.cmd.sit) ? '起來' : '坐下'; lie.textContent = p.every((d) => d.cmd.lie && d.cmd.stay) ? '起來' : '趴下';
+    for (const b of [sit, lie]) b.setAttribute('aria-pressed', String(b.textContent === '起來'));
   };
   play.onChange = () => {
     refresh();
-    toss.textContent = play.on ? '收球' : '丟球'; toss.classList.toggle('red', !play.on);
-    if (play.on && !thrown) { hint.textContent = '抓住球，往上滑出去'; hint.hidden = ball.hold !== 'hand'; } else if (hint.dataset.done || thrown) hint.hidden = true; else hint.textContent = '摸摸牠的頭';
+    toss.textContent = play.on ? '收球' : '丟球'; toss.classList.toggle('red', play.on); if (play.on !== document.body.classList.contains('playing')) { document.body.classList.toggle('playing', play.on); if (play.on) tray('games'); }
+    if (play.on && !thrown) { hint.textContent = '抓住球，往上滑出去'; hint.hidden = ball.hold !== 'hand'; } else if (thrown || (hint.dataset.done && taught)) hint.hidden = true; else if (hint.dataset.done) { hint.textContent = tips[1]; hint.hidden = false; } else hint.textContent = tips[0];
   };
   play.onThrow = () => { thrown = true; hint.dataset.done = '1'; hint.hidden = true; };
   toss.onclick = () => play.toggle();
-  const tray = (open: boolean) => {
-    if (open && !foods.childElementCount) { let pics: string[] = []; try { pics = portraits(); } catch (e) { console.warn('食物的小圖畫不出來', e); }
+  // 下面的分類，同時只開一個，再按一次就收起來
+  const TRAYS = { acts: 'b-acts', foods: 'b-food', games: 'b-play' } as const; type Tray = keyof typeof TRAYS;
+  const tray = (open: Tray | null) => {
+    if (open === 'foods' && !foods.childElementCount) { let pics: string[] = []; try { pics = portraits(); } catch (e) { console.warn('食物的小圖畫不出來', e); }
       foods.append(...FOODS.map((f, i) => { const b = chip(f.name, () => { if (!meals.serve(f.id, orbit.cam.position, picked()[Math.floor(Math.random() * picked().length)])) toast('先等牠吃完，地上放不下了。'); }); b.classList.add('food'); b.dataset.food = f.id; if (pics[i]) { const im = new Image(); im.src = pics[i]; im.alt = ''; b.prepend(im); } return b; })); }
-    foods.hidden = !open; acts.hidden = open; feed.textContent = open ? '收起來' : '餵食'; feed.setAttribute('aria-expanded', String(open));
+    for (const k of Object.keys(TRAYS) as Tray[]) { $(k).hidden = k !== open; $(TRAYS[k]).setAttribute('aria-expanded', String(k === open)); }
   };
-  feed.onclick = () => tray(foods.hidden);
-  for (const e of [acts, foods]) e.addEventListener('wheel', (v) => { if (!v.deltaX) e.scrollLeft += v.deltaY; }, { passive: true });
-  const input = new Input(canvas, () => dogs, orbit, play);
-  input.onFirstPet = () => { hint.dataset.done = '1'; if (!play.on) hint.hidden = true; };
+  for (const k of Object.keys(TRAYS) as Tray[]) { $(TRAYS[k]).onclick = () => tray($(k).hidden ? k : null); $(k).addEventListener('wheel', (v) => { if (!v.deltaX && $(k).scrollWidth > $(k).clientWidth) $(k).scrollLeft += v.deltaY; }, { passive: true }); }
+  // 搖桿一出現，狗就放下手邊的事跟著走
+  const stick = new Stick(orbit, () => ball.hold !== 'hand', () => { const p = picked(); if (play.on) play.toggle(); play.command('up', p); for (const d of p) meals.release(d); return p; });
+  const input = new Input(canvas, () => dogs, orbit, play, stick), outing = new Outing(scene, renderer, light, orbit, yard, input);
+  input.onFirstPet = () => { hint.dataset.done = '1'; if (play.on) return; hint.hidden = taught; hint.textContent = tips[1]; };
+  stick.onUse = () => { taught = true; if (!play.on) hint.hidden = true; try { localStorage.setItem('frenchie:tips', '1'); } catch { /* 存不起來就下次再教 */ } };
 
   // 換頭
   let target = 0;
@@ -153,13 +172,18 @@ async function start() {
   let raf = 0, last = 0, time = 0, acc = 0, frames = 0, warm = 0, fps = 0;
   const eye = new THREE.Vector3();
   /** 鏡頭繞著誰轉：兩隻都在就是中間，指定一隻就跟那隻 */
-  const focus = () => { const p = picked(); eye.set(0, 0.95, 0); for (const d of p) { eye.x += d.root.position.x / p.length; eye.z += d.root.position.z / p.length; } return eye; };
+  const focus = () => { const p = outing.dog ? [outing.dog] : picked(); eye.set(0, 0.95, 0); for (const d of p) { eye.x += d.root.position.x / p.length; eye.z += d.root.position.z / p.length; } return eye; };
   const step = (dt: number) => {
     time += dt;
+    if (outing.away) { // 不在院子裡：院子先停住
+      const d = outing.dog!; d.update(dt, time, orbit.cam.position); outing.update(dt); fx.update(dt); sounds.update(dt, [d], ball);
+      if (outing.away) { light.follow(d.walk, 2); renderer.render(scene, orbit.cam); return; }
+    }
     yard.update(time, reduce.matches);
-    orbit.update(dt, dog.cmd.base ?? focus(), who === 'all' || play.on ? play.watch() : []);
-    meals.update(dt); checkPoo();
+    orbit.update(dt, dog.cmd.base ?? focus(), !outing.busy && (who === 'all' || play.on) ? play.watch() : []);
+    stick.update(); meals.update(dt); checkPoo();
     for (const d of dogs) d.update(dt, time, orbit.cam.position);
+    outing.update(dt); if (outing.away) return;
     play.update(dt);
     ball.update(dt);
     fx.update(dt);
@@ -183,19 +207,19 @@ async function start() {
     }
   };
   const run = () => { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(tick); } };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; for (const d of dogs) d.petEnd(); play.release(false); sounds.pause(true); } else { run(); sounds.pause(false); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; input.drop(); sounds.pause(true); } else { run(); sounds.pause(false); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; fail('3D 畫面中斷了，重新整理就會回來。'); $('wait').hidden = false; });
 
   quality();
   orbit.update(1, dog.root.position);
   dog.update(0.016, 0, orbit.cam.position);
-  light.bake(renderer, orbit.cam, dog.root);
+  light.bake(renderer, orbit.cam, yard.root, [dog.root]);
   if (settings.second) await second(true, false);
   refresh();
   $('wait').hidden = true; $('hint').hidden = false;
   run();
 
   // 網址加 #test 才有，自動測試用
-  if (location.hash === '#test') Object.assign(window, { game: { meals, fx, dogs, dog, second: (on: boolean) => { settings.second = on; return second(on, false); }, tris: () => dogs.reduce((n, d) => n + d.triangles(), 0), sounds, ball, play, orbit, input, yard, renderer, step, stop: () => { cancelAnimationFrame(raf); raf = -1; }, info: () => ({ fps, level, tris: dog.triangles(), calls: renderer.info.render.calls, all: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }) } });
+  if (location.hash === '#test') Object.assign(window, { game: { outing, stick, get bath() { return bath; }, get race() { return race; }, meals, fx, dogs, dog, second: (on: boolean) => { settings.second = on; return second(on, false); }, tris: () => dogs.reduce((n, d) => n + d.triangles(), 0), sounds, ball, play, orbit, input, yard, renderer, step, stop: () => { cancelAnimationFrame(raf); raf = -1; }, info: () => ({ fps, level, tris: dog.triangles(), calls: renderer.info.render.calls, all: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }) } });
 }
 start().catch((e) => { console.error(e); fail('院子打不開，重新整理再試一次。'); });

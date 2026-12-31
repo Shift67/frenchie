@@ -8,6 +8,7 @@ import type { FoodKind } from '../food/models';
 import type { Fx } from '../fx';
 import { Puff } from '../face/puff';
 import { COATS, createBodyGeometry, createBow, createCollar, createEarGeometry, furMaterial } from './body';
+import { Dirt } from './dirt';
 import { type Head, createHound } from './hound';
 import { type Command, type Extra, Machine, type Touch, type World } from './machine';
 import { CHANNELS, POSE0, type Pose, Rig } from './rig';
@@ -25,7 +26,7 @@ export class Dog {
   touch: Touch = { on: false, zone: 'head', x: 0, y: 0, joy: 0, speed: 0 };
   machine = new Machine(createStates());
   walk = new Walker();
-  cmd: Command = { sit: false, lie: false, stay: false, act: null, food: null, fetch: false, base: null };
+  cmd: Command = { sit: false, lie: false, stay: false, act: null, steer: null, all: false, script: null, food: null, fetch: false, base: null };
   /** 一起玩的另一隻 */
   pal: Dog | null = null;
   /** 這一格發出的聲音，播完由聲音那邊清掉 */
@@ -62,13 +63,17 @@ export class Dog {
   private dentV = 0; private dentOn: 'head' | 'body' = 'head';
   private ears: THREE.Mesh[] = [];
   private tag: THREE.Object3D; private tagSwing = { x: 0, v: 0, last: 0 };
+  readonly body: THREE.SkinnedMesh;
+  /** 身上的泥巴 */
+  readonly dirt: Dirt;
   private ribbon: THREE.Object3D | null = null;
   private headSize = CONFIG.head.size;
 
   constructor(private scene: THREE.Scene, private ball: Ball, private fx: Fx, readonly female = false) {
     const coat = COATS[female ? 'female' : 'male'], { root, rig } = this, fur = furMaterial(this.pressBody, this.breath);
-    const body = new THREE.SkinnedMesh(createBodyGeometry(coat), fur);
+    const body = this.body = new THREE.SkinnedMesh(createBodyGeometry(coat), fur);
     body.castShadow = body.receiveShadow = true; body.frustumCulled = false;
+    this.dirt = new Dirt(body.geometry);
     root.add(rig.bones.pelvis, body); body.bind(rig.skeleton, new THREE.Matrix4());
     rig.bones.head.add(this.headRoot); this.headRoot.position.copy(HEAD_AT);
     const eg = createEarGeometry(coat), earFur = furMaterial();
@@ -89,7 +94,7 @@ export class Dog {
   /** 加進院子或離開 */
   show(on: boolean) { if (on) this.scene.add(this.root); else this.scene.remove(this.root); }
   /** 現在沒事，可以被叫去玩 */
-  get free() { const { cmd, touch, machine } = this; return !!machine.current.idle && machine.current.name !== 'dine' && !cmd.sit && !(cmd.lie && cmd.stay) && !cmd.act && !cmd.fetch && !cmd.food && !cmd.base && !touch.on; }
+  get free() { const { cmd, touch, machine } = this; return !!machine.current.idle && machine.current.name !== 'dine' && !cmd.sit && !(cmd.lie && cmd.stay) && !cmd.act && !cmd.fetch && !cmd.food && !cmd.base && !cmd.steer && !cmd.script && !touch.on; }
   /** 被另一隻狗找去玩 */
   send(state: string) { this.cmd.lie = false; this.machine.go(state); }
 
@@ -99,6 +104,7 @@ export class Dog {
     this.puff = face ? new Puff(face, this.pressHead) : createHound(COATS[this.female ? 'female' : 'male'], this.pressHead);
     if (old) { this.headRoot.remove(old.mesh); old.dispose(); }
     this.headRoot.add(this.puff.mesh);
+    this.dirt.wear(this.puff.mesh);
     this.map.headParts = [this.puff.mesh, ...this.ears];
     const { L, R, size } = this.puff.ears, b = this.rig.bones;
     b.earL.position.copy(L.at); b.earR.position.copy(R.at);
@@ -154,13 +160,14 @@ export class Dog {
     Object.assign(want, POSE0);
     const ex: Extra = { wag: 0, look: 1, breath: 1, ball: false };
     walk.stop();
+    if (cmd.script) { if (machine.current.name !== 'script') machine.go('script'); } else if (cmd.steer && machine.current.name !== 'steer') machine.go('steer');
     machine.update(w, want, ex);
     this.sitting.update(dt, cmd.sit && !!machine.current.sit && (walk.settled || this.sitting.k > 0)); // 站穩了才坐
     this.lying.update(dt, cmd.lie && !cmd.sit && !!machine.current.sit && (walk.settled || this.lying.k > 0), touch.joy > 0.05);
     walk.resetHome(); this.sitting.pose(want, walk); this.lying.pose(want, walk);
     ex.look *= 1 - this.lying.sleepy * 0.75;
     walk.update(dt);
-    this.root.position.set(walk.x, 0, walk.z); this.root.rotation.y = walk.yaw;
+    this.root.position.set(walk.x, walk.h + walk.hop, walk.z); this.root.rotation.y = walk.yaw;
     const wag = this.extra.wag.to(ex.wag, dt), look = this.extra.look.to(ex.look, dt);
     const fast = machine.current.speed;
     for (const c of CHANNELS) pose[c] = springs[c].to(want[c], dt, fast?.[c] ?? 6);
@@ -217,7 +224,8 @@ export class Dog {
     this.rig.apply(pose);
     this.findMouth();
     if (ex.say) this.said.push(ex.say);
-    if (ex.fx === 'poop') this.pooped = true;
+    if (ex.fx === 'mud') { this.dirt.splash(dt); for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28; this.fx.spawn({ x: walk.x + Math.sin(a) * 0.4, y: 0.12, z: walk.z + Math.cos(a) * 0.4 }, Math.sin(a) * 1.3, 1.2 + Math.random() * 1.6, Math.cos(a) * 1.3, 0.016 + Math.random() * 0.024, '#4b3018', 0.9); } }
+    else if (ex.fx === 'poop') this.pooped = true;
     else if (ex.fx) this.spray(ex.fx, dt);
     if (ball.hold === 'mouth' && ball.owner === walk) ball.carry(this.mouth);
 

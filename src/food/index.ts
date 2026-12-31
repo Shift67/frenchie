@@ -38,6 +38,10 @@ export class Meals {
     for (const g of this.dogs()) if (!g.cmd.fetch) g.cmd.sit = g.cmd.lie = false;
     return true;
   }
+  /** 地上有沒有還沒吃完的食物（剛丟出來的不算） */
+  get leftovers() { return this.items.some((f) => !f.kind.inside && f.left > 0 && f.age > 0.8); }
+  /** 放下手邊的事，把地上的食物全部吃完 */
+  finish(dogs: Dog[]) { for (const f of this.items) f.refusedAt = 0; for (const d of dogs) d.cmd.all = true; }
   /** 地上還沒人吃的屎 */
   get piles() { return this.items.filter((f) => f.kind.inside && !f.eater && f.left > 0); }
   /** 拉一坨在狗的屁股後面。吃越多越大坨 */
@@ -72,10 +76,11 @@ export class Meals {
     }
     for (const d of this.dogs()) {
       const c = d.cmd;
-      if (c.food && (c.sit || c.lie && c.stay || c.act || c.fetch || c.food.left <= 0)) this.release(d);
-      if (c.food || c.sit || c.lie || c.act || c.fetch || d.touch.on || !d.machine.current.idle && d.machine.current.name !== 'come') continue;
+      if (c.food && (c.steer || c.script || c.sit || c.lie && c.stay || c.act || c.fetch || c.food.left <= 0)) this.release(d);
+      if (c.all && !this.leftovers) c.all = false;
+      if (c.food || c.steer || c.script || c.sit || c.lie || c.act || c.fetch || d.touch.on || !d.machine.current.idle && d.machine.current.name !== 'come') continue;
       let best: Food | null = null, near = 1e9;
-      for (const f of this.items) { if (f.kind.inside || f.eater || f.no.has(d) || f.left <= 0 || f.age < 0.45) continue; const r = Math.hypot(f.body.x - d.walk.x, f.body.z - d.walk.z); if (r < near) { near = r; best = f; } }
+      for (const f of this.items) { if (f.kind.inside || f.eater || (f.no.has(d) && !c.all) || f.left <= 0 || f.age < 0.45) continue; const r = Math.hypot(f.body.x - d.walk.x, f.body.z - d.walk.z); if (r < near) { near = r; best = f; } }
       if (best) { best.eater = d; c.food = best; }
     }
     this.items = this.items.filter((f) => {

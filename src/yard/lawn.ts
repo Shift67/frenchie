@@ -28,7 +28,8 @@ export function buildSky(scene: THREE.Scene) {
     }
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(90, 40, 20), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, toneMapped: false })));
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 40, 20), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, toneMapped: false }));
+  sky.userData.keep = true; scene.add(sky);
 }
 
 export function buildLawn(yard: THREE.Group) {

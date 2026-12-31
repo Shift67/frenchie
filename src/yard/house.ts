@@ -34,6 +34,9 @@ export function buildFences(yard: THREE.Group): Wall[] {
 /** 房子占的範圍，鏡頭不能進去 */
 export const HOUSE_BOX = new THREE.Box3(new THREE.Vector3(-11.6, -1, -10.6), new THREE.Vector3(-1.1, 8.2, -6.75));
 
+/** 會滑開的那片玻璃門，還有門口的地面高度 */
+export const DOOR = { x: -5.98, z: -6.9 };
+export const porch = (x: number, z: number) => (Math.abs(x + 6.4) < 4.3 && z < -4.5 ? 0.4 : Math.abs(x + 6.4) < 1.3 && z < -4 ? 0.19 : 0);
 export function buildHouse(g: THREE.Group) {
   const w = mat('#ece6da'), fr = mat('#3b3f40', { roughness: 0.5 }), x0 = -6.2, zf = -BZ + 0.93;
   box(9.6, 5.4, 3, w, x0, 2.7, -BZ - 0.6, g);
@@ -42,7 +45,9 @@ export function buildHouse(g: THREE.Group) {
   rf.rotation.order = 'ZXY'; rf.rotation.set(0, 0, Math.PI / 2); rf.scale.set(0.62, 1, 1); rf.position.set(x0, 6.1, -BZ - 0.6);
   box(3.9, 2.95, 0.08, fr, -6.9, 1.86, zf, g);
   const gl = mat('#8fb4bf', { roughness: 0.12, metalness: 0.55 });
-  for (const x of [-7.82, -5.98]) box(1.72, 2.72, 0.05, gl, x, 1.86, zf + 0.05, g);
+  box(1.72, 2.72, 0.05, gl, -7.82, 1.86, zf + 0.05, g);
+  box(1.72, 2.72, 0.02, mat('#2a2522'), -5.98, 1.86, zf + 0.045, g);
+  const door = box(1.72, 2.72, 0.04, gl, DOOR.x, 1.86, zf + 0.1, g);
   box(0.55, 2.6, 0.03, mat('#f6f1e6'), -8.36, 1.86, zf + 0.085, g);
   box(1.7, 1.3, 0.08, fr, -3.2, 2.35, zf, g); box(1.52, 1.12, 0.05, gl, -3.2, 2.35, zf + 0.05, g); box(1.9, 0.1, 0.26, w, -3.2, 1.66, zf + 0.1, g);
   box(4.6, 0.09, 1.9, mat('#d3281f'), -6.9, 3.85, -6.2, g).rotation.x = 0.28;
@@ -51,6 +56,7 @@ export function buildHouse(g: THREE.Group) {
   inst(new THREE.BoxGeometry(8.6, 0.12, 0.27), mat('#fff'), 9, (d, c, i) => { d.position.set(-6.4, 0.34, -6.92 + i * 0.29); c.set('#a77b50').offsetHSL(0, 0, rnd(-0.05, 0.04)); }, g);
   box(8.5, 0.3, 2.45, mat('#6d4c30'), -6.4, 0.15, -5.78, g);
   box(2.6, 0.17, 0.5, mat('#a77b50'), -6.4, 0.1, -4.25, g);
+  return door;
 }
 
 export function buildNeighbours(o: THREE.Object3D) {

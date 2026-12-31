@@ -34,7 +34,7 @@ export class Play {
     for (const { cmd } of who) {
       // 撿到一半：球留在原地，下次按丟球再去撿
       if (cmd.fetch) { cmd.fetch = false; this.left = true; }
-      cmd.act = null;
+      cmd.act = null; cmd.all = false;
       if (id === 'sit') { cmd.sit = !up; cmd.lie = false; } else if (id === 'lie') { cmd.lie = cmd.stay = !up; cmd.sit = false; } else if (id === 'up') cmd.sit = cmd.lie = false; else cmd.act = id;
     }
     if (this.left && this.fetching) this.left = false; // 另一隻還在撿
