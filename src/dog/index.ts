@@ -4,6 +4,7 @@ import { Spring, chase, clamp, smooth } from '../core/util';
 import type { Ball } from '../ball/ball';
 import { BALL_R } from '../ball/physics';
 import type { FaceData } from '../face/types';
+import type { FoodKind } from '../food/models';
 import type { Fx } from '../fx';
 import { Puff } from '../face/puff';
 import { COATS, createBodyGeometry, createBow, createCollar, createEarGeometry, furMaterial } from './body';
@@ -31,6 +32,10 @@ export class Dog {
   said: string[] = [];
   readonly sitting = new Sitting();
   readonly lying = new Lying();
+  /** 吃下去還沒拉的食物 */
+  readonly belly: FoodKind[] = [];
+  /** 這一格拉出來了，由 Meals 放到地上 */
+  pooped = false;
   /** 跑多累，0 到 1，會喘 */
   tired = 0;
   /** 圓牌現在晃多快 */
@@ -144,7 +149,7 @@ export class Dog {
     // 鏡頭在狗的哪個方向
     const dx = cam.x - this.root.position.x, dz = cam.z - this.root.position.z, r = Math.hypot(dx, dz);
     const yaw = Math.atan2(dx, dz) - this.root.rotation.y, camYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-    const w: World = { dt, time, camYaw, camPitch: Math.atan2(cam.y - 1.1, r), touch, walk, ball, cmd, sit: Math.max(this.sitting.k, this.lying.k), toCam: Math.atan2(dx, dz), reach: this.reach, mouth: this.mouth, female: this.female, pal: this.pal };
+    const w: World = { dt, time, camYaw, camPitch: Math.atan2(cam.y - 1.1, r), touch, walk, ball, cmd, sit: Math.max(this.sitting.k, this.lying.k), toCam: Math.atan2(dx, dz), reach: this.reach, mouth: this.mouth, female: this.female, belly: this.belly, pal: this.pal };
 
     Object.assign(want, POSE0);
     const ex: Extra = { wag: 0, look: 1, breath: 1, ball: false };
@@ -212,7 +217,8 @@ export class Dog {
     this.rig.apply(pose);
     this.findMouth();
     if (ex.say) this.said.push(ex.say);
-    if (ex.fx) this.spray(ex.fx, dt);
+    if (ex.fx === 'poop') this.pooped = true;
+    else if (ex.fx) this.spray(ex.fx, dt);
     if (ball.hold === 'mouth' && ball.owner === walk) ball.carry(this.mouth);
 
     // 圓牌晃

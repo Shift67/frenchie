@@ -10,7 +10,7 @@ const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
 /** 按鈕叫得動的動作。pose 是要先站好、先坐好，還是怎樣都行。加一個動作就多寫一筆，再寫同名的 State */
 export const ACTIONS: { id: string; name: string; pose: 'stand' | 'sit' | 'any'; pair?: boolean }[] = [
   { id: 'shake', name: '大力搖頭', pose: 'any' }, { id: 'nope', name: '小力搖頭', pose: 'any' },
-  { id: 'pee', name: '尿尿', pose: 'stand' }, { id: 'bark', name: '叫一聲', pose: 'any' }, { id: 'howl', name: '嚎叫', pose: 'any' },
+  { id: 'poop', name: '拉屎', pose: 'stand' }, { id: 'pee', name: '尿尿', pose: 'stand' }, { id: 'bark', name: '叫一聲', pose: 'any' }, { id: 'howl', name: '嚎叫', pose: 'any' },
   { id: 'paw', name: '握手', pose: 'sit' }, { id: 'spin', name: '轉圈', pose: 'stand' }, { id: 'stretch', name: '伸懶腰', pose: 'stand' },
   { id: 'invite', name: '你追我跑', pose: 'stand', pair: true },
 ];
@@ -303,6 +303,23 @@ const pee: State = {
   },
 };
 
+/** 拉屎：蹲下、拱背、用力抖三下，拉完輕鬆甩一下屁股。肚子裡要有東西 */
+const poo: State = {
+  name: 'poop', speed: { x: 9, y: 7, bend: 7, squash: 20, pitch: 7 },
+  update(w, p, e, t) {
+    if (!w.belly.length && t < 2.6) return 'stand';
+    if (stopped(w) || cut(w, t)) return 'stand';
+    const a = smooth(0, 0.8, t) * (1 - smooth(3.1, 3.7, t)), push = Math.max(0, Math.sin((t - 0.9) * 4.2)) * smooth(0.9, 1, t) * (1 - smooth(2.7, 2.8, t));
+    e.look = 0.9 - push * 0.3; e.wag = 0.5 * smooth(3.1, 3.4, t);
+    p.y = -0.6 * a; p.pitch = -0.34 * a; p.bend = 0.2 * a; p.neckP = 0.24 * a; p.tailP = 1 * a;
+    p.squash = 0.05 * push; p.headP = 0.1 * push; p.headR = Math.sin(t * 46) * 0.035 * push; p.x = Math.sin(t * 40) * 0.012 * push; p.earL = p.earR = 0.45 * push;
+    w.walk.raise('hl', 0.14 * a, 0, 0.3 * a); w.walk.raise('hr', -0.14 * a, 0, 0.3 * a);
+    if (t > 1 && t - w.dt <= 1) e.say = 'poop';
+    if (t > 2.6 && t - w.dt <= 2.6) e.fx = 'poop';
+    if (t > 3.9) return 'stand';
+  },
+};
+
 /** 叫：頭往上一頂一頂，前面跟著彈起來 */
 const bark: State = {
   name: 'bark', sit: true, speed: { headP: 26, neckP: 26, y: 22, pitch: 22, headUp: 24, squash: 26, earL: 20, earR: 20 },
@@ -409,7 +426,8 @@ const eat: State = {
     f.left = Math.max(0.02, 1 - k * 0.98);
     const n = Math.floor((t - start) / 0.37); if (t > start && n >= bites) { bites = n + 1; e.say = 'eat'; e.fx = 'crumb'; }
     if (k >= 1) {
-      f.left = 0; cmd.food = null; const { taste } = f.kind;
+      // 吃屎等於把裡面的東西再吃一次
+      f.left = 0; cmd.food = null; w.belly.push(...(f.kind.inside ?? [f.kind])); const { taste } = f.kind;
       if (taste === 'love') cmd.act = 'spin'; else if (taste === 'sour') cmd.act = 'shake'; else if (gnaw) { bored = 4; return 'stand'; }
       return 'stand';
     }
@@ -498,5 +516,5 @@ const meet: State = {
   },
 };
 
-return [stand, pet, shake, nope, pee, bark, howl, paw, spin, stretch, dine, eat, invite, tag, flee, greet, meet, wander, sniff, come, watch, chase, pick, carry, drop, halt];
+return [stand, pet, shake, nope, pee, poo, bark, howl, paw, spin, stretch, dine, eat, invite, tag, flee, greet, meet, wander, sniff, come, watch, chase, pick, carry, drop, halt];
 }

@@ -4,6 +4,16 @@ export interface Release { v: string; date: string; items: string[] }
 
 export const RELEASES: Release[] = [
   {
+    v: '1.4',
+    date: '2026-12-31',
+    items: [
+      '拉屎：吃過東西才拉得出來，顏色看吃了什麼。兩種食物會混色，三種以上固定咖啡色',
+      '地上有屎的時候，會出現彩虹框的「吃屎」按鈕',
+      '聲音多了拉屎',
+      '修好一次餵好幾份時，有些食物沒人吃',
+    ],
+  },
+  {
     v: '1.3',
     date: '2026-12-31',
     items: [

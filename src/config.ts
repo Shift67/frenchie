@@ -120,7 +120,7 @@ export const CONFIG = {
     volume: 0.5,
     /** 各個聲音的大小。調高那個聲音更明顯；調低更小聲 */
     step: 0.35, pant: 0.35, bounce: 0.8, bell: 0.35, shake: 0.8, sniff: 0.6,
-    bark: 1, howl: 0.9, whine: 0.5, growl: 0.6, eat: 0.6, pee: 0.4, snore: 0.4,
+    bark: 1, howl: 0.9, whine: 0.5, growl: 0.6, eat: 0.6, pee: 0.4, poop: 0.7, snore: 0.4,
   },
 
   camera: {

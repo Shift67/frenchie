@@ -3,6 +3,7 @@
 import type * as THREE from 'three';
 import type { Ball } from '../ball/ball';
 import type { Food } from '../food';
+import type { FoodKind } from '../food/models';
 import type { Pt } from '../yard/nav';
 import type { Dog } from './index';
 import type { Channel, Pose } from './rig';
@@ -25,6 +26,8 @@ export interface World {
   /** 鏡頭在世界的哪個方向 */
   toCam: number;
   female: boolean;
+  /** 吃下去還沒拉的 */
+  belly: FoodKind[];
   /** 另一隻狗 */
   pal: Dog | null;
   /** 低頭時嘴巴離身體中心多遠 */
@@ -60,7 +63,7 @@ export interface Touch {
 }
 /** 搖屁股和抖動是疊在姿勢上面的，狀態只給強度 */
 export interface Extra { wag: number; look: number; breath: number; /** 改成看球 */ ball: boolean;
-  /** 這一格要發出的聲音、要噴的東西 */ say?: string; fx?: 'pee' | 'crumb' }
+  /** 這一格要發出的聲音、要噴的東西 */ say?: string; fx?: 'pee' | 'crumb' | 'poop' }
 
 export interface State {
   name: string;

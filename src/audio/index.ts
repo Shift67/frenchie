@@ -11,6 +11,7 @@ export const SLOTS = [
   { id: 'whine', name: '撒嬌', tip: '等你丟球時' },
   { id: 'growl', name: '低吼', tip: '玩追逐時' },
   { id: 'eat', name: '吃東西', tip: '咬一口就好' },
+  { id: 'poop', name: '拉屎', tip: '噗一聲，兩三秒' },
   { id: 'pee', name: '尿尿', tip: '兩三秒' },
   { id: 'snore', name: '打呼', tip: '錄幾秒，會重複播' },
   { id: 'step', name: '腳步', tip: '踩一下就好' },
@@ -23,7 +24,7 @@ export const SLOTS = [
 export type SlotId = (typeof SLOTS)[number]['id'];
 
 /** 一次播完的音最長幾秒，超過就淡出 */
-const LONGEST: Record<string, number> = { step: 0.45, bounce: 1, bell: 1.4, shake: 2, bark: 1.2, howl: 4, whine: 2.5, growl: 2, eat: 0.6, pee: 2.6 };
+const LONGEST: Record<string, number> = { step: 0.45, bounce: 1, bell: 1.4, shake: 2, bark: 1.2, howl: 4, whine: 2.5, growl: 2, eat: 0.6, pee: 2.6, poop: 3 };
 const MAX_BYTES = 20e6;
 const key = (id: SlotId) => `sound:${id}`;
 

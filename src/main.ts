@@ -69,7 +69,11 @@ async function start() {
   const whom = chip('兩隻', () => { who = who === 'all' ? 0 : who === 0 ? 1 : 'all'; refresh(); }); whom.id = 'b-who'; whom.hidden = true;
   const sit = chip('坐下', () => play.command('sit', picked())), lie = chip('趴下', () => play.command('lie', picked())); sit.id = 'b-sit'; lie.id = 'b-lie';
   const pairs: HTMLElement[] = [];
-  acts.append(whom, sit, lie, ...ACTIONS.map((a) => { const b = chip(a.name, () => play.command(a.id, a.pair ? [picked()[0]] : picked())); b.dataset.act = a.id; if (a.pair) { b.hidden = true; pairs.push(b); } return b; }));
+  // 拉屎要先吃過東西；地上有屎才會冒出吃屎
+  const poo = chip('拉屎', () => { const full = picked().filter((d) => d.belly.length); if (full.length) play.command('poop', full); else toast('肚子空空的，先餵牠吃東西。'); }); poo.id = 'b-poop'; poo.classList.add('gold');
+  const eatPoo = $('b-eat-poop'); eatPoo.onclick = () => { const p = picked(); play.command('up', p); meals.feast(p); };
+  const checkPoo = () => { poo.classList.toggle('empty', !picked().some((d) => d.belly.length)); eatPoo.hidden = !meals.piles.length; };
+  acts.append(whom, poo, sit, lie, ...ACTIONS.filter((a) => a.id !== 'poop').map((a) => { const b = chip(a.name, () => play.command(a.id, a.pair ? [picked()[0]] : picked())); b.dataset.act = a.id; if (a.pair) { b.hidden = true; pairs.push(b); } return b; }));
   const refresh = () => {
     const p = picked(); whom.hidden = dogs.length < 2; for (const b of pairs) b.hidden = dogs.length < 2;
     whom.textContent = who === 'all' ? '叫兩隻' : who === 0 ? '叫公狗' : '叫母狗'; whom.setAttribute('aria-label', `${whom.textContent}，按一下換`);
@@ -154,7 +158,7 @@ async function start() {
     time += dt;
     yard.update(time, reduce.matches);
     orbit.update(dt, dog.cmd.base ?? focus(), who === 'all' || play.on ? play.watch() : []);
-    meals.update(dt);
+    meals.update(dt); checkPoo();
     for (const d of dogs) d.update(dt, time, orbit.cam.position);
     play.update(dt);
     ball.update(dt);

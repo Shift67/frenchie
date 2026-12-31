@@ -24,6 +24,18 @@ p { margin: 0; }
 .chip { flex: none; min-height: 46px; padding: 0 14px; }
 .food { display: flex; align-items: center; gap: 4px; padding-left: 6px; }
 .food img { width: 40px; height: 40px; }
+/* 使用者指定的特別按鈕：拉屎是會反光的金色，吃屎是一直繞圈的彩虹框 */
+.btn.gold { position: relative; overflow: hidden; border-color: #a87400; color: #3a2600; background: linear-gradient(180deg, #fff0a8 0%, #f7c832 38%, #d99a0b 62%, #ffe07a 100%); }
+.btn.gold::after { content: ""; position: absolute; inset: -20% auto -20% 0; width: 45%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .7), transparent); transform: translateX(-160%) skewX(-18deg); animation: shine 2.4s ease-in-out infinite; pointer-events: none; }
+.btn.gold.empty { filter: saturate(.75) brightness(.96); }
+.btn.gold.empty::after { display: none; }
+@keyframes shine { 55%, 100% { transform: translateX(330%) skewX(-18deg); } }
+@property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+#b-eat-poop { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(100% + 8px); padding: 5px; border: 0; border-radius: 14px; background: conic-gradient(from var(--turn), #ff2d2d, #ff9a1f, #ffe600, #2fd44a, #16b8ff, #5a4bff, #e03cff, #ff2d2d); animation: around .8s linear infinite; }
+#b-eat-poop[hidden] { display: none; }
+#b-eat-poop span { display: block; min-width: 76px; padding: 0 14px; line-height: 44px; border-radius: 9px; background: #fff; font-weight: 700; font-size: 17px; }
+@keyframes around { to { --turn: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .btn.gold::after { display: none; } #b-eat-poop { animation-duration: 6s; } }
 #b-who { border-color: var(--ink); }
 .title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .title h2 { margin: 0; }
