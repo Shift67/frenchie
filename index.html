@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- 照片不會離開裝置：瀏覽器只准這個網頁連自己的網址 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; connect-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; form-action 'none'; base-uri 'self'">
+<title>法鬥的院子</title>
+<meta name="description" content="把朋友的頭裝到法鬥身上，在院子裡把他當狗養。">
+<meta name="theme-color" content="#bcd9e6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 3q7 2 8 9h6q1-7 8-9 3 9-1 14v5q-1 7-10 7T6 22v-5Q2 12 5 3z' fill='%23c08a55'/%3E%3Ccircle cx='11' cy='18' r='2'/%3E%3Ccircle cx='21' cy='18' r='2'/%3E%3Cellipse cx='16' cy='22' rx='3' ry='2'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="stage" aria-label="院子裡的法鬥。從牠身上滑是摸，從旁邊滑是轉鏡頭"></canvas>
+<p id="wait">正在種草</p>
+<div id="hint" hidden>摸摸牠的頭</div>
+<div id="toast" role="status" hidden></div>
+<div id="bar">
+  <div class="main">
+    <button id="b-photo" class="btn red" type="button">換照片</button>
+    <button id="b-settings" class="btn" type="button">設定</button>
+  </div>
+  <div id="foot"><span>by 大鼻子哥布林</span><button id="b-version" type="button"></button></div>
+</div>
+<input id="file" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+
+<dialog id="photo" aria-label="換照片">
+  <section id="step-busy">
+    <p id="busy-text"></p>
+    <div id="busy-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="busy-fill"></div></div>
+    <p class="small">照片只留在你的裝置裡，不會上傳。</p>
+    <div class="row"><button id="busy-cancel" class="btn" type="button">取消</button><button id="busy-manual" class="btn" type="button">自己對位</button></div>
+  </section>
+  <section id="step-pick" hidden>
+    <p>要用哪一張臉？點一下。</p>
+    <div id="pick-stage"></div>
+    <div class="row"><button id="pick-cancel" class="btn" type="button">取消</button><button id="pick-manual" class="btn" type="button">自己對位</button></div>
+  </section>
+  <section id="step-fit" hidden>
+    <p id="fit-text"></p>
+    <canvas id="fit-canvas" aria-label="調整頭的位置"></canvas>
+    <label class="slide"><span>縮放</span><input id="fit-zoom" type="range" min="-1.2" max="1.7" step="0.01" value="0"></label>
+    <label class="slide"><span>旋轉</span><input id="fit-turn" type="range" min="-180" max="180" step="1" value="0"></label>
+    <div class="row"><button id="photo-cancel" class="btn" type="button">取消</button><button id="fit-manual" class="btn" type="button">自己對位</button><button id="fit-ok" class="btn red" type="button">裝上去</button></div>
+  </section>
+  <section id="step-oops" hidden>
+    <p id="oops-text"></p>
+    <div class="row"><button id="oops-cancel" class="btn" type="button">取消</button><button id="oops-manual" class="btn" type="button">自己對位</button><button id="oops-retry" class="btn red" type="button">再試一次</button></div>
+  </section>
+</dialog>
+
+<dialog id="settings" aria-label="設定">
+  <h2>設定</h2>
+  <label class="slide"><span>頭的大小</span><input id="s-size" type="range" step="0.05"><output id="s-size-out"></output></label>
+  <button id="s-adjust" class="btn wide" type="button">重新對位</button>
+  <button id="s-remove" class="btn wide" type="button">拿掉照片</button>
+  <div id="s-sure" hidden><p>照片會從這台裝置刪掉，要再裝就得重選。</p><div class="row"><button id="s-no" class="btn" type="button">留著</button><button id="s-yes" class="btn red" type="button">刪掉</button></div></div>
+  <button id="s-close" class="btn wide" type="button">關閉</button>
+</dialog>
+
+<dialog id="log" aria-label="更新紀錄"><h2>更新紀錄</h2><div id="log-body"></div><button id="log-close" class="btn wide" type="button">關閉</button></dialog>
+<noscript>這個遊戲要開啟 JavaScript 才能玩。</noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

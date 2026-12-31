@@ -1,0 +1,9 @@
+# 法鬥的院子
+
+- Vite、TypeScript、Three.js。介面、註解、commit 用繁體中文，commit 開頭加版本號。
+- 照規格分階段做，做完一個階段就部署並停下來等使用者試，說「繼續」才做下一個。
+- 數值放 `src/config.ts`，版本號只改 `src/version.ts`，`npm run build` 會更新 CHANGELOG.md。
+- 加狗的動作：在 `src/dog/states.ts` 多寫一個 State，只設定目標姿勢，彈簧會負責平順接過去。腳的位置用 `Rig.feet`。
+- 換了 three 的版本要檢查 `src/yard/light.ts`：狗的影子是改 shader 接進去的。
+- `@mediapipe/tasks-vision` 鎖在 0.10.21，新版會往外傳紀錄。換版本時 `public/mediapipe/` 的 wasm 要一起換。
+- 測試用的人臉照片和法鬥參考照不要放進 repo。

@@ -1,0 +1,23 @@
+{
+  "name": "frenchie",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "changelog": "node scripts/changelog.mjs",
+    "check": "tsc --noEmit",
+    "build": "npm run changelog && tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.21",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.172.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}

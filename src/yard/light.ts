@@ -1,0 +1,44 @@
+// 下午的斜陽。院子的影子只算一次，狗的影子每格算：
+// 太陽負責照明和院子的影子；第二盞燈亮度是 0，只提供狗的影子，再乘進太陽裡。
+import * as THREE from 'three';
+
+const chunk = THREE.ShaderChunk as unknown as Record<string, string>;
+const SUN = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
+if (!chunk.lights_fragment_begin.includes(SUN)) console.warn('three 換版本了，狗的影子要重接');
+chunk.lights_fragment_begin = chunk.lights_fragment_begin.replace(SUN, `#if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
+		directLight.color *= receiveShadow ? getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;
+		#endif
+		${SUN}`);
+
+const DIR = new THREE.Vector3(12, 17, 11);
+
+export class YardLight {
+  private sun = new THREE.DirectionalLight('#ffeccb', 3.4);
+  private spot = new THREE.DirectionalLight('#ffeccb', 0);
+  private baked = false;
+  constructor(private scene: THREE.Scene, private still: THREE.Object3D) {
+    scene.add(new THREE.HemisphereLight('#dcefff', '#8a9a5c', 1.7));
+    const { sun, spot } = this;
+    sun.position.copy(DIR); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, far: 60 });
+    sun.shadow.normalBias = 0.03; sun.shadow.bias = -0.0005;
+    spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024);
+    Object.assign(spot.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 1, far: 30 });
+    spot.shadow.normalBias = 0.012; spot.shadow.bias = -0.0006;
+    scene.add(sun, sun.target, spot, spot.target);
+  }
+  /** 第一格算院子的影子，之後就固定 */
+  bake(renderer: THREE.WebGLRenderer, camera: THREE.Camera, dog: THREE.Object3D) {
+    dog.visible = false;
+    renderer.render(this.scene, camera);
+    dog.visible = true;
+    this.sun.shadow.autoUpdate = false;
+    this.still.traverse((o) => { o.castShadow = false; });
+    this.baked = true;
+  }
+  follow(p: THREE.Vector3) {
+    if (!this.baked) return;
+    this.spot.target.position.copy(p);
+    this.spot.position.copy(p).addScaledVector(DIR, 0.6);
+  }
+}

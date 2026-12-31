@@ -1,0 +1,66 @@
+// 手指和滑鼠：從狗身上開始就是摸，從空白處開始就是轉鏡頭，一開始就決定，中途不換
+import * as THREE from 'three';
+import type { OrbitCam } from '../camera';
+import type { Dog } from '../dog';
+
+export class Input {
+  private fingers = new Map<number, { x: number; y: number }>();
+  private mode: 'none' | 'pet' | 'turn' | 'pinch' = 'none';
+  private lead = -1; private gap = 0;
+  private ndc = new THREE.Vector2(); private hover: { x: number; y: number } | null = null;
+  onFirstPet: (() => void) | null = null;
+
+  constructor(private el: HTMLCanvasElement, private dog: Dog, private orbit: OrbitCam) {
+    el.addEventListener('pointerdown', (e) => this.down(e));
+    el.addEventListener('pointermove', (e) => this.move(e));
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, (e) => this.up(e));
+    el.addEventListener('pointerleave', () => { this.hover = null; });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); orbit.scale(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022)); }, { passive: false });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('gesturestart', (e) => e.preventDefault()); // iPad 不要整頁縮放
+  }
+  get state() { return this.mode; }
+
+  private hit(x: number, y: number) {
+    const r = this.el.getBoundingClientRect();
+    this.ndc.set(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2);
+    return this.dog.map.test(this.ndc, this.orbit.cam);
+  }
+  private down(e: PointerEvent) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try { this.el.setPointerCapture(e.pointerId); } catch { /* 手指已經離開 */ }
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.fingers.size === 2) { if (this.mode === 'pet') this.dog.petEnd(); this.mode = 'pinch'; this.gap = this.spread(); return; }
+    if (this.fingers.size > 2) return;
+    this.lead = e.pointerId;
+    const h = this.hit(e.clientX, e.clientY);
+    if (h) { this.mode = 'pet'; this.dog.petStart(h); this.onFirstPet?.(); this.onFirstPet = null; } else this.mode = 'turn';
+    this.cursor();
+  }
+  private move(e: PointerEvent) {
+    const f = this.fingers.get(e.pointerId);
+    if (!f) { if (e.pointerType === 'mouse') this.hover = { x: e.clientX, y: e.clientY }; return; }
+    const dx = e.clientX - f.x, dy = e.clientY - f.y;
+    f.x = e.clientX; f.y = e.clientY;
+    if (this.mode === 'pinch') { const g = this.spread(); if (this.gap > 0 && g > 0) this.orbit.scale(this.gap / g); this.gap = g; return; }
+    if (e.pointerId !== this.lead) return;
+    if (this.mode === 'turn') this.orbit.turn(dx, dy);
+    else if (this.mode === 'pet') { const h = this.hit(e.clientX, e.clientY); if (h) this.dog.petMove(h, Math.hypot(dx, dy) / Math.min(this.el.clientWidth, this.el.clientHeight)); }
+  }
+  private up(e: PointerEvent) {
+    if (!this.fingers.delete(e.pointerId)) return;
+    if (this.mode === 'pet') this.dog.petEnd();
+    // 兩指縮放放開一指後，剩下那指不接著轉或摸，避免畫面突然跳
+    this.mode = this.fingers.size === 2 ? 'pinch' : 'none';
+    this.gap = this.fingers.size === 2 ? this.spread() : 0;
+    this.cursor();
+  }
+  private spread() { const [a, b] = [...this.fingers.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; }
+  private cursor() { this.el.style.cursor = this.mode === 'turn' || this.mode === 'pet' ? 'grabbing' : ''; }
+  /** 滑鼠移到狗身上時換游標，一格最多測一次 */
+  frame() {
+    if (!this.hover || this.mode !== 'none') return;
+    this.el.style.cursor = this.hit(this.hover.x, this.hover.y) ? 'pointer' : 'grab';
+    this.hover = null;
+  }
+}
