@@ -6,6 +6,7 @@
 - 加狗的動作：在 `src/dog/states.ts` 多寫一個 State，只設定目標姿勢，彈簧會負責平順接過去。要有按鈕就在 `ACTIONS` 加一筆同名的。State 的記憶寫在 `createStates` 裡面，兩隻狗才不會共用。腳的位置用 `Rig.feet`。
 - 會移動的狀態每格呼叫 `w.walk.goTo` 或 `face`，沒叫就會停。腳踩下去就釘住，不要直接改 `root.position`。坐姿、趴姿疊在底下（`src/dog/sit.ts`、`lie.ts`），可以坐著做的狀態要寫 `sit: true`。
 - 院子裡會擋路的東西搬家，要一起改 `src/yard/solids.ts`（球的碰撞和狗的繞路都看它）。
+- 下面點開的按鈕（`.tray`）固定一排，不准折行，才不會擋到狗。放不下就左右滑。
 - 聲音由使用者自己錄，不要放合成的或預設的音檔。加一種聲音：`src/audio/index.ts` 的 `SLOTS` 加一筆，State 用 `e.say` 叫它播，或在 `update` 寫。
 - 加食物：`src/food/models.ts` 的 `FOODS` 加一筆。
 - 加一個要換場景的玩法：在 `src/trip/` 寫一個 `Stage`，`Outing` 會負責換場、鏡頭、影子和回院子。障礙賽加一關：`src/trip/arena.ts` 的 `COURSES` 加一筆。

@@ -4,6 +4,11 @@ export interface Release { v: string; date: string; items: string[] }
 
 export const RELEASES: Release[] = [
   {
+    v: '1.8',
+    date: '2026-12-31',
+    items: ['動作、餵食、玩的按鈕全部改成一排，不會再擋到狗。放不下的時候可以左右滑'],
+  },
+  {
     v: '1.7',
     date: '2026-12-31',
     items: [

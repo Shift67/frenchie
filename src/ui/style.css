@@ -26,15 +26,14 @@ p { margin: 0; }
 #hint { max-width: calc(100vw - 180px); }
 #bar { position: fixed; inset: auto 0 0; padding: 0 max(16px, env(safe-area-inset-right)) var(--b) max(16px, env(safe-area-inset-left)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 #bar button { pointer-events: auto; }
-/* 點開分類後的格子。丟球時縮成一排，才不會蓋到手上的球 */
-.tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 6px; width: min(100%, 640px); max-height: 38vh; overflow-y: auto; pointer-events: auto; scrollbar-width: none; overscroll-behavior: contain; }
+/* 點開分類後的按鈕：不管哪一類、哪種螢幕都只有一排，才不會擋到狗。放得下就置中，放不下就左右滑 */
+.tray { display: flex; gap: 6px; width: max-content; max-width: 100%; overflow: auto hidden; pointer-events: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; }
 .tray::-webkit-scrollbar { display: none; }
-#foods { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
-#games { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); width: min(100%, 460px); }
-.tray .chip { min-height: 46px; padding: 0 4px; font-size: 16px; }
+.tray .chip { flex: none; min-height: 46px; padding: 0 12px; font-size: 16px; }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.tray .food { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 68px; font-size: 14px; line-height: 1.2; }
-.food img { width: 40px; height: 40px; }
+.tray .food { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 6px; font-size: 15px; }
+.food img { width: 32px; height: 32px; }
+@media (max-width: 1000px) { .tray .chip { padding: 0 9px; } .tray .food { gap: 2px; padding: 0 6px 0 3px; font-size: 14px; } .food img { width: 28px; height: 28px; } }
 #who { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); display: flex; border: 2px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
 #who button { min-height: 44px; padding: 0 12px; border: 0; background: none; font-weight: 700; }
 #who [aria-pressed="true"] { background: var(--ink); color: #fff; }
@@ -139,10 +138,10 @@ section { display: flex; flex-direction: column; gap: 12px; }
 /* 手機：按鈕畫小一點，隔壁的空隙也按得到，手指按的範圍還是 44px */
 @media (max-width: 480px), (max-height: 480px) {
   #corner .btn, #who button { min-height: 44px; padding: 0 11px; font-size: 14px; }
-  .tray { gap: 4px; padding: 2px; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); }
-  .tray .chip { position: relative; min-height: 40px; font-size: 14px; border-radius: 8px; }
+  .tray { gap: 4px; padding: 2px; }
+  .tray .chip { position: relative; min-height: 40px; padding: 0 7px; font-size: 14px; border-radius: 8px; }
   .tray .chip:not(.gold)::before { content: ""; position: absolute; inset: -4px; }
-  .tray .food { flex-direction: row; gap: 2px; min-height: 40px; padding: 0 2px; font-size: 13px; } .food img { width: 28px; height: 28px; }
+  .tray .food { gap: 1px; padding: 0 4px 0 1px; font-size: 13px; } .food img { width: 26px; height: 26px; }
   #float .btn { min-height: 44px; padding: 0 12px; font-size: 14px; }
   #b-eat-poop { padding: 4px; border-radius: 12px; } #b-eat-poop span { min-width: 60px; padding: 0 10px; line-height: 38px; border-radius: 8px; font-size: 15px; }
   .tab { min-height: 46px; padding: 3px 0; font-size: 12px; gap: 0; } .tab svg { width: 21px; height: 21px; }
@@ -152,7 +151,7 @@ section { display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 600px) { #hint, #who:not([hidden]) ~ #hint { top: calc(64px + env(safe-area-inset-top)); max-width: calc(100vw - 32px); } }
 @media (max-width: 480px) and (orientation: portrait) {
   .main { width: min(100%, 320px); }
-  #foods { grid-template-columns: repeat(5, 1fr); }
+  .tray { max-width: 100vw; margin: 0 -16px; padding: 2px 16px; } /* 滑到螢幕邊緣，露出下一顆才知道還有 */
   #trip-bar .btn { min-height: 46px; }
 }
 /* 橫放的手機：按鈕直直排在右手邊，左邊整片留給搖桿，中間看狗 */
@@ -160,8 +159,7 @@ section { display: flex; flex-direction: column; gap: 12px; }
   #bar { inset: auto 0 0 auto; padding-left: 0; padding-right: max(12px, env(safe-area-inset-right)); flex-direction: row; align-items: flex-end; gap: 8px; }
   .main { flex-direction: column; width: 54px; border-radius: 12px; }
   .tab { flex: none; min-height: 44px; font-size: 11px; line-height: 1.2; } .tab + .tab { border-left: 0; border-top: 1px solid var(--line); }
-  .tray, #foods, #games { width: 244px; margin-bottom: 28px; max-height: calc(100dvh - 156px); grid-template-columns: repeat(3, 1fr); }
-  #games { width: 162px; grid-template-columns: repeat(2, 1fr); }
+  .tray { max-width: calc(100vw - 86px - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))); margin-bottom: 26px; }
   #foot { position: absolute; right: calc(max(12px, env(safe-area-inset-right)) + 62px); bottom: var(--b); padding-left: 8px; white-space: nowrap; }
   #float { position: fixed; top: calc(60px + env(safe-area-inset-top)); bottom: auto; right: max(12px, env(safe-area-inset-right)); flex-direction: row; align-items: center; }
   #trip-top { inset: calc(10px + env(safe-area-inset-top)) auto auto max(12px, env(safe-area-inset-left)); align-items: flex-start; max-width: 156px; }
@@ -172,4 +170,3 @@ section { display: flex; flex-direction: column; gap: 12px; }
   #step-fit .row { align-self: end; }
   #fit-canvas { grid-row: 1 / 5; height: calc(100dvh - 60px); }
 }
-@media (min-height: 481px) { .playing .tray { display: flex; overflow: auto hidden; } .playing .tray .chip { flex: 1 0 auto; padding: 0 14px; } .playing .tray .food { flex-direction: row; min-height: 46px; } }
