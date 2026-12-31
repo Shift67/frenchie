@@ -18,7 +18,7 @@ export interface World {
   ball: Ball;
   /** 玩家的命令 */
   cmd: Command;
-  /** 坐到什麼程度，0 站著、1 坐好 */
+  /** 坐著或趴著的程度，0 站著、1 坐好 */
   sit: number;
   /** 鏡頭在世界的哪個方向 */
   toCam: number;
@@ -30,6 +30,8 @@ export interface World {
 export interface Command {
   /** 要坐著 */
   sit: boolean;
+  /** 自己趴下休息 */
+  lie: boolean;
   /** 球在外面，要去撿回來 */
   fetch: boolean;
   /** 你面前的位置。丟球模式才有，狗會待在這裡 */
@@ -57,6 +59,8 @@ export interface State {
   update(w: World, pose: Pose, extra: Extra, t: number): string | void;
   /** 這個狀態可以坐著做 */
   sit?: boolean;
+  /** 沒事自己做的，一摸就停下來給你摸 */
+  idle?: boolean;
   /** 某些部位要追得比較快 */
   speed?: Partial<Record<Channel, number>>;
 }

@@ -20,8 +20,8 @@ export class Sitting {
     p.tailP += 0.75 * rump;
     for (const s of ['l', 'r'] as const) {
       const side = s === 'l' ? 1 : -1, h = walk.home[`h${s}`], f = walk.home[`f${s}`];
-      h.x = side * 0.2 * rump; h.z = 0.62 * rump; h.y = -0.12 * rump; h.pitch = 0;
-      f.x = -side * 0.12 * chest; f.z = -0.18 * chest;
+      h.x += side * 0.2 * rump; h.z += 0.62 * rump; h.y -= 0.12 * rump;
+      f.x -= side * 0.12 * chest; f.z -= 0.18 * chest;
     }
   }
 }

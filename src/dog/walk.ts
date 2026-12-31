@@ -19,6 +19,8 @@ export class Walker {
   phase = 0;
   feet = {} as Record<Leg, Foot>;
   home = Object.fromEntries(LEGS.map((k) => [k, { x: 0, y: 0, z: 0, pitch: 0 }])) as Record<Leg, Home>;
+  /** 剛踩到地的腳有幾隻，聲音用完會歸零 */
+  landed = 0;
   /** 四隻腳都踩定了 */
   settled = true;
   private path: Pt[] = []; private goal: Pt | null = null; private age = 0;
@@ -86,7 +88,7 @@ export class Walker {
       if (!f.down) {
         const s = p < duty ? 1 : (p - duty) / (1 - duty), left = (1 - s) * (1 - duty) * period + (duty * period) / 2;
         const [tx, tz] = this.spot(k, this.yaw + this.yawRate * left, vx * left, vz * left);
-        if (p < duty) { f.x = tx; f.z = tz; f.y = groundAt(tx, tz); f.down = true; f.pitch = h.pitch; continue; }
+        if (p < duty) { f.x = tx; f.z = tz; f.y = groundAt(tx, tz); f.down = true; f.pitch = h.pitch; this.landed++; continue; }
         const q = smooth(0, 1, s), lift = lerp(lerp(0.06, 0.1, trot), 0.15, run) * smooth(0, 0.5, v + err * 4);
         f.x = lerp(f.fx, tx, q); f.z = lerp(f.fz, tz, q);
         f.y = lerp(f.fy, groundAt(tx, tz), q) + Math.sin(Math.PI * s) * lift;
@@ -94,6 +96,9 @@ export class Walker {
       }
     }
   }
+
+  /** 腳的位置回到站姿，坐姿和趴姿再往上加 */
+  resetHome() { for (const k of LEGS) Object.assign(this.home[k], { x: 0, y: 0, z: 0, pitch: 0 }); }
 
   /** 把世界座標的腳換成骨架要的位移 */
   pose(rig: Rig) {

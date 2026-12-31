@@ -28,7 +28,7 @@ export class Play {
 
   toggleSit() {
     const { cmd } = this.dog;
-    cmd.sit = !cmd.sit;
+    cmd.sit = !cmd.sit; cmd.lie = false;
     // 撿到一半：球留在原地，下次按丟球再去撿
     if (cmd.sit && cmd.fetch) { cmd.fetch = false; this.left = true; if (this.on) this.end(); }
   }
@@ -36,6 +36,7 @@ export class Play {
 
   private begin() {
     const { walk, cmd } = this.dog;
+    cmd.lie = false;
     this.on = true; this.orbit.setPlay(true);
     // 你面前的位置：太靠邊就往院子中間挪，後面才有地方可以丟
     if (!cmd.base) cmd.base = nearestFree({ x: clamp(walk.x, -4, 4), z: clamp(walk.z, -0.5, 3) });
@@ -107,7 +108,7 @@ export class Play {
     ball.take('free', from, 0.3); ball.wantSize = 1;
     Object.assign(ball.body, { vx: (sx * d) / T, vz: (sz * d) / T, vy: (BALL_R - from.y) / T + (C.gravity * T) / 2 });
     this.pull.set(0, 0);
-    dog.cmd.sit = false; dog.cmd.fetch = true;
+    dog.cmd.sit = dog.cmd.lie = false; dog.cmd.fetch = true;
     this.onThrow();
   }
 

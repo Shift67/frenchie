@@ -11,7 +11,7 @@ p { margin: 0; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #wait { position: fixed; inset: 45% 0 auto; text-align: center; pointer-events: none; }
 #wait.fail { padding: 0 24px; }
-#file { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#file, .picker { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 #hint, #toast { position: fixed; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 8px; background: #fff; pointer-events: none; }
 #hint { top: calc(14px + env(safe-area-inset-top)); font-size: 15px; }
 #toast { top: calc(14px + env(safe-area-inset-top)); z-index: 2; border: 2px solid var(--ink); }
@@ -46,6 +46,16 @@ section { display: flex; flex-direction: column; gap: 12px; }
 #pick-stage canvas { display: block; width: 100%; height: 100%; border-radius: 8px; }
 .facebox { position: absolute; min-width: 44px; min-height: 44px; padding: 0; border: 4px solid #fff; outline: 2px solid var(--ink); border-radius: 10px; background: none; }
 .facebox:hover, .facebox:focus-visible { border-color: var(--red); }
+.switch { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-top: 10px; border-top: 1px solid var(--line); font-weight: 700; cursor: pointer; }
+.switch input { appearance: none; width: 56px; height: 32px; margin: 0; border-radius: 16px; background: #8c8c89; position: relative; cursor: pointer; }
+.switch input::after { content: ""; position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked { background: var(--ink); }
+.switch input:checked::after { transform: translateX(24px); }
+#sound-list { list-style: none; margin: 6px 0 0; padding: 0; }
+#sound-list li { display: flex; align-items: center; gap: 6px; min-height: 54px; }
+#sound-list div { flex: 1; line-height: 1.3; }
+#sound-list small { display: block; color: var(--sub); }
+#sound-list .btn { min-width: 48px; padding: 0 12px; }
 #s-sure { margin-top: 10px; padding: 12px; border: 2px solid var(--line); border-radius: 10px; }
 #s-sure .row { margin-top: 10px; }
 #log h3 { margin: 12px 0 4px; font-size: 16px; }

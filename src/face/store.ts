@@ -12,7 +12,7 @@ function open() {
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('資料庫被別的分頁占住'));
   });
 }
-async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) {
+export async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) {
   const db = await open();
   try {
     return await new Promise<T>((ok, no) => {
@@ -50,13 +50,14 @@ export async function deleteFace() {
   catch (e) { console.warn('頭刪不掉', e); return false; }
 }
 
-export interface Settings { headSize: number }
+export interface Settings { headSize: number; sound: boolean }
 const SKEY = 'frenchie.settings';
 export function loadSettings(): Settings {
-  const d: Settings = { headSize: CONFIG.head.size };
+  const d: Settings = { headSize: CONFIG.head.size, sound: false };
   try {
     const s = JSON.parse(localStorage.getItem(SKEY) ?? '{}');
     if (typeof s.headSize === 'number' && isFinite(s.headSize)) d.headSize = Math.max(CONFIG.head.min, Math.min(CONFIG.head.max, s.headSize));
+    if (s.sound === true) d.sound = true;
   } catch { /* 讀不到就用預設 */ }
   return d;
 }

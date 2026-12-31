@@ -8,6 +8,7 @@ import { Puff } from '../face/puff';
 import { createBodyGeometry, createCollar, createEarGeometry, furMaterial } from './body';
 import { type Command, type Extra, Machine, type Touch, type World } from './machine';
 import { CHANNELS, POSE0, type Pose, Rig } from './rig';
+import { Lying } from './lie';
 import { Sitting } from './sit';
 import { STATES, bow } from './states';
 import { type Hit, TouchMap } from './touch';
@@ -21,8 +22,13 @@ export class Dog {
   touch: Touch = { on: false, zone: 'head', x: 0, y: 0, joy: 0, speed: 0 };
   machine = new Machine(STATES);
   walk = new Walker();
-  cmd: Command = { sit: false, fetch: false, base: null };
+  cmd: Command = { sit: false, lie: false, fetch: false, base: null };
   readonly sitting = new Sitting();
+  readonly lying = new Lying();
+  /** 跑多累，0 到 1，會喘 */
+  tired = 0;
+  /** 圓牌現在晃多快 */
+  jingle = 0;
   /** 嘴巴前面放球的位置（世界座標） */
   readonly mouth = new THREE.Vector3();
   /** 低頭時嘴巴離身體中心多遠 */
@@ -97,7 +103,7 @@ export class Dog {
   }
 
   /** 手指碰到狗。strokes 是滑了多遠（畫面短邊的比例） */
-  petStart(h: Hit) { this.touch.on = true; this.petMove(h, 0); if (this.machine.current.name === 'stand') this.machine.go('pet'); }
+  petStart(h: Hit) { this.touch.on = true; this.petMove(h, 0); if (this.machine.current.idle) this.machine.go('pet'); }
   petMove(h: Hit, stroke: number) {
     const t = this.touch;
     if (!t.on) return;
@@ -120,14 +126,16 @@ export class Dog {
     // 鏡頭在狗的哪個方向
     const dx = cam.x - this.root.position.x, dz = cam.z - this.root.position.z, r = Math.hypot(dx, dz);
     const yaw = Math.atan2(dx, dz) - this.root.rotation.y, camYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-    const w: World = { dt, time, camYaw, camPitch: Math.atan2(cam.y - 1.1, r), touch, walk, ball, cmd, sit: this.sitting.k, toCam: Math.atan2(dx, dz), reach: this.reach, mouth: this.mouth };
+    const w: World = { dt, time, camYaw, camPitch: Math.atan2(cam.y - 1.1, r), touch, walk, ball, cmd, sit: Math.max(this.sitting.k, this.lying.k), toCam: Math.atan2(dx, dz), reach: this.reach, mouth: this.mouth };
 
     Object.assign(want, POSE0);
     const ex: Extra = { wag: 0, look: 1, breath: 1, ball: false };
     walk.stop();
     machine.update(w, want, ex);
     this.sitting.update(dt, cmd.sit && !!machine.current.sit && (walk.settled || this.sitting.k > 0)); // 站穩了才坐
-    this.sitting.pose(want, walk);
+    this.lying.update(dt, cmd.lie && !cmd.sit && !!machine.current.sit && (walk.settled || this.lying.k > 0), touch.joy > 0.05);
+    walk.resetHome(); this.sitting.pose(want, walk); this.lying.pose(want, walk);
+    ex.look *= 1 - this.lying.sleepy * 0.75;
     walk.update(dt);
     this.root.position.set(walk.x, 0, walk.z); this.root.rotation.y = walk.yaw;
     const wag = this.extra.wag.to(ex.wag, dt), look = this.extra.look.to(ex.look, dt);
@@ -161,8 +169,9 @@ export class Dog {
     pose.yaw += s; pose.side -= s * 1.25; pose.x -= s * 0.42; pose.roll += s * 0.22; pose.neckY += s * 0.2;
     pose.tailY += s2 * 0.85; pose.tailP += wag * 0.25;
 
+    this.tired = clamp(this.tired + (walk.speed > 1.8 ? dt / 5 : -dt / 9), 0, 1);
     // 呼吸，越開心喘越快
-    this.breathPhase += dt * Math.PI * 2 * (I.breathsPerMinute / 60) * (1 + touch.joy * 0.8);
+    this.breathPhase += dt * Math.PI * 2 * (I.breathsPerMinute / 60) * (1 + touch.joy * 0.8 + this.tired * 3.5);
     const br = 0.5 + 0.5 * Math.sin(this.breathPhase);
     this.breath.value = br * I.breathSize * 2; pose.neckP -= br * 0.012; pose.y += (br - 0.5) * 0.012;
 
@@ -189,6 +198,7 @@ export class Dog {
     // 圓牌晃
     const T = this.tagSwing, move = (pose.yaw + pose.neckY + pose.headR - T.last) / Math.max(dt, 1e-3); T.last = pose.yaw + pose.neckY + pose.headR;
     T.v += (-T.x * 90 - T.v * 4 - clamp(move, -6, 6) * 6) * Math.min(dt, 0.03); T.x = clamp(T.x + T.v * Math.min(dt, 0.03), -0.7, 0.7);
+    this.jingle = Math.abs(T.v);
     this.tag.rotation.set(-0.62 - pose.neckP, 0, T.x);
   }
 

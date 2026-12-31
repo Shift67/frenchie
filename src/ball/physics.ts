@@ -4,7 +4,7 @@ import { BLOCKS, FENCE, ROUNDS, groundAt, inBed, toLocal, toWorld } from '../yar
 import { wayOut } from '../yard/nav';
 
 export const BALL_R = 0.17;
-export interface Body { x: number; y: number; z: number; vx: number; vy: number; vz: number }
+export interface Body { x: number; y: number; z: number; vx: number; vy: number; vz: number; /** 這格撞得多用力，聲音用 */ knock?: number }
 const R = BALL_R, STEP = 1 / 120;
 
 /** 撞到面 (nx,ny,nz)，先推出去再反彈。回傳撞擊力道 */
@@ -12,6 +12,7 @@ function hit(b: Body, nx: number, ny: number, nz: number, depth: number, e: numb
   b.x += nx * depth; b.y += ny * depth; b.z += nz * depth;
   const v = b.vx * nx + b.vy * ny + b.vz * nz;
   if (v >= 0) return 0;
+  b.knock = Math.max(b.knock ?? 0, -v);
   const tx = b.vx - v * nx, ty = b.vy - v * ny, tz = b.vz - v * nz;
   b.vx = tx * rub - v * e * nx; b.vy = ty * rub - v * e * ny; b.vz = tz * rub - v * e * nz;
   return -v;
@@ -25,7 +26,7 @@ function tick(b: Body, dt: number) {
   const land = (g: number) => {
     if (b.y >= g + R) return;
     b.y = g + R;
-    if (b.vy < -0.9) { b.vy *= -C.bounce; b.vx *= 0.8; b.vz *= 0.8; } else { b.vy = 0; touch = true; }
+    if (b.vy < -0.9) { b.knock = Math.max(b.knock ?? 0, -b.vy); b.vy *= -C.bounce; b.vx *= 0.8; b.vz *= 0.8; } else { b.vy = 0; touch = true; }
   };
   land(groundAt(b.x, b.z));
   for (const c of ROUNDS) {

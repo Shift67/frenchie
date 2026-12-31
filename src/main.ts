@@ -26,8 +26,8 @@ async function start() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   } catch (e) { console.warn(e); fail('這個瀏覽器不能顯示 3D 畫面。更新瀏覽器，或換一台裝置再試。'); return; }
 
-  const [{ YardLight }, { Yard }, { Dog }, { Ball }, { OrbitCam }, { Input }, { Play }, { PhotoFlow }, { sampleFace }, store] = await Promise.all([
-    import('./yard/light'), import('./yard'), import('./dog'), import('./ball/ball'), import('./camera'), import('./ui/input'), import('./ball/play'), import('./ui/photo'), import('./face/sample'), import('./face/store'),
+  const [{ YardLight }, { Yard }, { Dog }, { Ball }, { OrbitCam }, { Input }, { Play }, { PhotoFlow }, { sampleFace }, store, { Sounds }, { soundPanel }] = await Promise.all([
+    import('./yard/light'), import('./yard'), import('./dog'), import('./ball/ball'), import('./camera'), import('./ui/input'), import('./ball/play'), import('./ui/photo'), import('./face/sample'), import('./face/store'), import('./audio'), import('./ui/sounds'),
   ]);
 
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -73,7 +73,9 @@ async function start() {
   const box = $<HTMLDialogElement>('settings'), size = $<HTMLInputElement>('s-size'), out = $('s-size-out');
   size.min = String(CONFIG.head.min); size.max = String(CONFIG.head.max); size.value = String(settings.headSize); out.textContent = settings.headSize.toFixed(2);
   size.oninput = () => { settings.headSize = +size.value; out.textContent = settings.headSize.toFixed(2); dog.setHeadSize(settings.headSize); store.saveSettings(settings); };
-  $('b-settings').onclick = () => { $('s-adjust').hidden = !flow.canAdjust; $('s-remove').hidden = !hasPhoto; $('s-sure').hidden = true; box.showModal(); };
+  const sounds = new Sounds(settings.sound), drawSounds = soundPanel(sounds, (on) => { settings.sound = on; store.saveSettings(settings); });
+  void sounds.load();
+  $('b-settings').onclick = () => { drawSounds(); $('s-adjust').hidden = !flow.canAdjust; $('s-remove').hidden = !hasPhoto; $('s-sure').hidden = true; box.showModal(); };
   $('s-close').onclick = () => box.close();
   $('s-adjust').onclick = () => { box.close(); flow.adjust(); };
   $('s-remove').onclick = () => { $('s-sure').hidden = false; $('s-remove').hidden = true; };
@@ -96,6 +98,7 @@ async function start() {
     dog.update(dt, time, orbit.cam.position);
     play.update(dt);
     ball.update(dt);
+    sounds.update(dt, dog, ball);
     light.follow(dog.root.position);
     yard.hideBlockers(orbit.cam.position, eye.set(dog.root.position.x, 0.95, dog.root.position.z));
     renderer.render(scene, orbit.cam);
@@ -114,7 +117,7 @@ async function start() {
     }
   };
   const run = () => { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(tick); } };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; dog.petEnd(); play.release(false); } else run(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; dog.petEnd(); play.release(false); sounds.pause(true); } else { run(); sounds.pause(false); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; fail('3D 畫面中斷了，重新整理就會回來。'); $('wait').hidden = false; });
 
   quality();
@@ -125,6 +128,6 @@ async function start() {
   run();
 
   // 網址加 #test 才有，自動測試用
-  if (location.hash === '#test') Object.assign(window, { game: { dog, ball, play, orbit, input, yard, renderer, step, stop: () => { cancelAnimationFrame(raf); raf = -1; }, info: () => ({ fps, level, tris: dog.triangles(), calls: renderer.info.render.calls, all: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }) } });
+  if (location.hash === '#test') Object.assign(window, { game: { dog, sounds, ball, play, orbit, input, yard, renderer, step, stop: () => { cancelAnimationFrame(raf); raf = -1; }, info: () => ({ fps, level, tris: dog.triangles(), calls: renderer.info.render.calls, all: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }) } });
 }
 start().catch((e) => { console.error(e); fail('院子打不開，重新整理再試一次。'); });

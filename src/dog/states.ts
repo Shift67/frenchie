@@ -1,4 +1,4 @@
-// 狗會做的事。站著、被摸、甩頭可以坐著做；追球、撿球、叼回來會移動
+// 狗會做的事。站著、被摸、甩頭可以坐著或趴著做；閒晃、聞草、追球、叼回來會移動
 import { CONFIG } from '../config';
 import { intercept } from '../ball/physics';
 import { clamp, smooth } from '../core/util';
@@ -15,9 +15,19 @@ function duty(w: World): string | void {
   if (cmd.base && w.sit < 0.05 && !w.touch.on && (dist(walk, cmd.base) > 0.6 || Math.abs(w.camYaw) > 1.1)) return 'come';
 }
 
+const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
+let bored = 6, last = '';
+/** 閒下來要做什麼，不會連續做同一件 */
+function idea(w: World) {
+  const I = CONFIG.idle, list = (w.sit > 0.05 ? [['shake', I.shake]] : [['wander', I.wander], ['sniff', I.sniff], ['lie', I.lie], ['shake', I.shake]]) as [string, number][];
+  const pool = list.length > 1 ? list.filter(([n]) => n !== last) : list; let r = Math.random() * pool.reduce((s, [, k]) => s + k, 0);
+  for (const [n, k] of pool) if ((r -= k) < 0) return (last = n);
+}
+
 /** 站著：重心慢慢左右換，看著鏡頭 */
 const stand: State = {
-  name: 'stand', sit: true,
+  name: 'stand', sit: true, idle: true,
+  enter() { bored = between(CONFIG.idle.wait); },
   update(w, p, e) {
     const next = duty(w); if (next) return next;
     if (w.ball.hold === 'hand') { e.ball = true; e.wag = 0.3; } // 球在你手上，盯著看
@@ -25,11 +35,18 @@ const stand: State = {
     p.headR = Math.sin(w.time * 0.23 + 1) * 0.05;
     p.neckP = Math.sin(w.time * 0.31) * 0.03;
     if (w.touch.on) return 'pet';
+    if (w.cmd.base || w.touch.joy > 0) return; // 等你丟球，不亂跑
+    if ((bored -= w.dt) > 0) return;
+    bored = between(CONFIG.idle.wait);
+    if (w.cmd.lie) { w.cmd.lie = false; return; }
+    const todo = idea(w);
+    if (todo === 'lie') { w.cmd.lie = true; bored = between(CONFIG.idle.lieFor); } else return todo;
   },
 };
 
+let joyful = false;
 const pet: State = {
-  name: 'pet', sit: true,
+  name: 'pet', sit: true, enter() { joyful = false; },
   speed: { headP: 13, headR: 13, headY: 11, neckP: 12, neckY: 11, neckR: 11, squash: 16, headUp: 12, earL: 14, earR: 14, earOut: 14, y: 11, bend: 11, side: 9, chest: 10 },
   update(w, p, e, t) {
     const { touch: h } = w, next = w.cmd.fetch && duty(w), push = CONFIG.pet.push, on = h.on ? 1 : smooth(0, 0.6, h.joy) * 0.55, j = h.joy;
@@ -63,22 +80,66 @@ const pet: State = {
       p.earL = p.earR = 0.42 * on; p.earOut = 0.3 * on;
       p.tailP = 0.5 * on;
     }
-    if (!h.on && j < 0.03) return 'stand';
+    if (j > 0.6) joyful = true;
+    if (!h.on && j < (joyful ? 0.25 : 0.03)) return joyful ? 'shake' : 'stand'; // 摸得很開心，停手後會甩一下
   },
 };
 
-/** 裝上新的頭之後甩一下 */
+/** 大力甩頭：整顆頭往兩邊倒，耳朵甩開，身體跟著扭，甩到最後慢下來 */
 const shake: State = {
   name: 'shake', sit: true,
-  speed: { headR: 34, headY: 30, neckR: 30, earL: 30, earR: 30, earOut: 26, roll: 20 },
+  speed: { headR: 40, headY: 36, headP: 14, neckR: 36, neckP: 12, earL: 34, earR: 34, earOut: 30, roll: 26, twist: 26, yaw: 20, x: 20, y: 12, tailY: 24 },
   update(w, p, e, t) {
-    const a = smooth(0, 0.22, t) * (1 - smooth(0.95, 1.5, t)), s = Math.sin(t * 25);
-    e.look = 0.5 * (1 - a) + 0.1;
-    p.headR = s * 0.62 * a; p.headY = Math.cos(t * 25) * 0.16 * a; p.neckR = s * 0.2 * a; p.neckP = 0.1 * a;
-    p.roll = -s * 0.05 * a;
-    p.earL = 0.5 * a * (1 + s); p.earR = 0.5 * a * (1 - s); p.earOut = 0.35 * a;
-    e.wag = smooth(1.1, 1.5, t) * 0.5;
-    if (t > 2.3) return w.touch.on ? 'pet' : 'stand';
+    if (t > 0.25 && w.cmd.fetch) return duty(w) || 'stand';
+    const size = CONFIG.idle.shakeSize, a = smooth(0.12, 0.4, t) * (1 - smooth(1.25, 1.95, t)), ph = 19 * t - 2.2 * t * t, s = Math.sin(ph), late = Math.sin(ph - 0.9), up = 1 - w.sit * 0.7;
+    e.look = 0.5 * (1 - a) + 0.05;
+    p.headR = s * size * a; p.neckR = s * 0.4 * a; p.headY = Math.cos(ph) * 0.4 * a;
+    p.neckP = 0.24 * a; p.headP = 0.1 * a; p.y = -0.12 * a * up;
+    p.twist = late * 0.22 * a * up; p.roll = -s * 0.12 * a * up; p.yaw = late * 0.07 * a * up; p.x = -s * 0.05 * a * up;
+    p.earL = 0.6 * a * (1 + late); p.earR = 0.6 * a * (1 - late); p.earOut = 0.75 * a;
+    p.tailY = late * 0.7 * a;
+    e.wag = smooth(1.7, 2.1, t) * 0.5;
+    if (t > 2.7) return w.touch.on ? 'pet' : 'stand';
+  },
+};
+
+/** 自己在做事時，玩家有什麼要牠做的 */
+const called = (w: World) => (w.cmd.sit ? 'halt' : w.cmd.fetch ? 'watch' : w.cmd.base ? 'come' : w.touch.on ? 'pet' : undefined);
+/** 找一個走得到、離現在 near 到 far 公尺的地方 */
+function spot(w: World, near: number, far: number, spread: number): Pt {
+  for (let i = 0; i < 12; i++) {
+    const a = w.walk.yaw + (Math.random() * 2 - 1) * spread, d = near + Math.random() * (far - near), p = { x: w.walk.x + Math.sin(a) * d, z: w.walk.z + Math.cos(a) * d };
+    const q = nearestFree(p); if (dist(p, q) < 0.05) return q;
+  }
+  return nearestFree({ x: Math.random() * 4 - 2, z: Math.random() * 3 });
+}
+
+let place: Pt = { x: 0, z: 0 }, picked = false;
+/** 閒晃：慢慢走去院子裡某個地方，邊走邊看 */
+const wander: State = {
+  name: 'wander', idle: true, enter() { picked = false; },
+  update(w, p, e, t) {
+    const c = called(w); if (c) return c;
+    if (!picked) { place = spot(w, 1.8, 4.5, 2.4); picked = true; }
+    e.look = 0.25; e.wag = 0.12;
+    p.headY = Math.sin(t * 0.9) * 0.3; p.neckP = 0.06;
+    if (w.walk.goTo(place, CONFIG.idle.stroll) < 0.15 || t > 14) return Math.random() < 0.45 ? 'sniff' : 'stand';
+  },
+};
+
+/** 聞草：鼻子貼著地，左右聞，慢慢往前挪 */
+const sniff: State = {
+  name: 'sniff', idle: true, speed: { neckP: 7, headP: 7, y: 6, neckY: 8, headY: 8 }, enter() { picked = false; },
+  update(w, p, e, t) {
+    const c = called(w); if (c) return c;
+    if (!picked) { place = spot(w, 0.7, 1.4, 0.8); picked = true; }
+    const a = smooth(0, 0.7, t) * (1 - smooth(5.6, 6.2, t));
+    e.look = 0; e.wag = 0.2 * a;
+    bow(p, 0.9 * a); // 跟咬球一樣低頭，但是慢慢來
+    p.neckY = Math.sin(t * 1.5) * 0.28 * a; p.headY = Math.sin(t * 1.5 + 0.6) * 0.15 * a;
+    p.headP += Math.sin(t * 15) * 0.025 * a; // 鼻子一抽一抽
+    if (t > 1.4 && t < 5 && Math.sin(t * 1.3) > -0.2) w.walk.goTo(place, 0.35);
+    if (t > 6.4) return 'stand';
   },
 };
 
@@ -189,4 +250,4 @@ const halt: State = {
   },
 };
 
-export const STATES = [stand, pet, shake, come, watch, chase, pick, carry, drop, halt];
+export const STATES = [stand, pet, shake, wander, sniff, come, watch, chase, pick, carry, drop, halt];

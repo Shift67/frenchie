@@ -4,6 +4,16 @@ export interface Release { v: string; date: string; items: string[] }
 
 export const RELEASES: Release[] = [
   {
+    v: '1.2',
+    date: '2026-12-31',
+    items: [
+      '大力搖頭：換照片後、摸得很開心停手後、閒著時都會甩',
+      '沒事會自己閒晃、聞草、趴下，趴久了下巴會放到地上',
+      '跑累了會喘',
+      '設定可以匯入自己錄的聲音：腳步、喘氣、球彈地、鈴鐺、甩頭、聞草',
+    ],
+  },
+  {
     v: '1.1',
     date: '2026-12-31',
     items: [

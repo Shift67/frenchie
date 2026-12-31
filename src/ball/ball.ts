@@ -28,6 +28,8 @@ export class Ball {
     scene.add(this.mesh, this.shade); this.update(0);
   }
   get pos() { return this.mesh.position; }
+  get knock() { return this.body.knock ?? 0; }
+  set knock(v: number) { this.body.knock = v; }
   get speed() { const b = this.body; return Math.hypot(b.vx, b.vy, b.vz); }
 
   /** 換一個人拿。at 是新的位置 */
