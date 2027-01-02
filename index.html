@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <!-- 照片不會離開裝置：瀏覽器只准這個網頁連自己的網址 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; connect-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; form-action 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; connect-src 'self' blob: https://ev-counter.777771110yoyo.workers.dev; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; form-action 'none'; base-uri 'self'">
 <title>法鬥的院子</title>
 <meta name="description" content="把朋友的照片裝到法鬥身上，在 3D 院子裡摸頭、丟球、餵食、洗澡、跑障礙賽。照片只留在自己的裝置，不會上傳。">
 <meta property="og:type" content="website">
@@ -97,6 +97,7 @@
 
 <dialog id="log" aria-label="更新紀錄"><h2>更新紀錄</h2><div id="log-body"></div><button id="log-close" class="btn wide" type="button">關閉</button></dialog>
 <noscript>這個遊戲要開啟 JavaScript 才能玩。</noscript>
+<script src="/ev.js"></script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
